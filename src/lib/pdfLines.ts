@@ -75,12 +75,17 @@ export function stripMargins(pages: Block[][]): { lines: Block[]; body: { top: n
   const text = (b: Block) => b.runs.map(r => r.t).join('').trim();
   const sig = (b: Block) => text(b).replace(/\d+/g, '#').replace(/\s+/g, ' ');
   const edge = (b: Block) => b.pos!.bottom < 0.08 ? 'h' : b.pos!.top > 0.92 ? 'f' : '';
+  // Trang mở đầu một đề mới: câu đầu tiên là câu 1 và phía trên có dòng thời gian làm bài. Tên đề ở đó không phải tiêu đề chạy.
+  const opens = pages.map(p => {
+    const q = p.findIndex(b => /^\s*(?:(?:Câu|Bài|Question)\s*)?\d{1,3}\s*[.:(]/iu.test(text(b)));
+    return q > 0 && /^\s*(?:(?:Câu|Bài|Question)\s*)?1(?!\d)/iu.test(text(p[q])) && p.slice(0, q).some(b => /thời\s*gian.{0,30}\d+\s*(?:phút|p\b)|time.{0,20}\d+\s*min/iu.test(text(b)));
+  });
   const seen = new Map<string, number>();
   for (const p of pages) for (const s of new Set(p.filter(edge).map(b => edge(b) + sig(b)))) seen.set(s, (seen.get(s) ?? 0) + 1);
   const body = pages.map(() => ({ top: 0.01, bottom: 0.99 }));
   const lines = pages.flatMap((p, k) => p.filter(b => {
     const e = edge(b);
-    const drop = e && (/^(?:(?:trang|page)\s*)?\d+\s*(?:[/\-]\s*\d+)?$/i.test(text(b)) || (/trang\s*\d|mã đề/i.test(text(b)) && e === 'f') || (seen.get(e + sig(b))! > 1 && !/^(?:Câu|Bài|Question)/i.test(text(b))));
+    const drop = e && (/^(?:(?:trang|page)\s*)?\d+\s*(?:[/\-]\s*\d+)?$/i.test(text(b)) || (/trang\s*\d|mã đề/i.test(text(b)) && e === 'f') || (seen.get(e + sig(b))! > 1 && !(e === 'h' && opens[k]) && !/^(?:Câu|Bài|Question)/i.test(text(b))));
     if (drop) {
       if (e === 'h') body[k].top = Math.max(body[k].top, b.pos!.bottom);
       else body[k].bottom = Math.min(body[k].bottom, b.pos!.top);

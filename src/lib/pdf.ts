@@ -4,6 +4,7 @@ import type { Block } from './rich.ts';
 import type { Crop, Exam, ExamFiles, Question } from './types.ts';
 import { type Item, buildLines, stripMargins } from './pdfLines.ts';
 import { type Range, segment } from './segment.ts';
+import { nameParts, splitExams } from './split.ts';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 const V = import.meta.env.BASE_URL + 'vendor/';
@@ -42,7 +43,7 @@ function inkOf(ctx: CanvasRenderingContext2D, w: number, h: number, items: Item[
   return ink;
 }
 
-export async function parsePdf(file: Blob, fileName: string, progress: Progress): Promise<{ exam: Omit<Exam, 'id' | 'createdAt'>; files: ExamFiles }> {
+export async function parsePdf(file: Blob, fileName: string, progress: Progress): Promise<{ exam: Omit<Exam, 'id' | 'createdAt'>; files: ExamFiles }[]> {
   const task = pdfjs.getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
     fontExtraProperties: true, cMapUrl: V + 'pdf/cmaps/', cMapPacked: true, standardFontDataUrl: V + 'pdf/standard_fonts/', wasmUrl: V + 'pdf/wasm/', iccUrl: V + 'pdf/iccs/',
@@ -79,14 +80,15 @@ export async function parsePdf(file: Blob, fileName: string, progress: Progress)
   await task.destroy();
 
   let result = assemble(pages, fileName, false);
-  const found = result.sections.reduce((n, s) => n + s.questions.length, 0);
+  const count = (l: typeof result) => l.reduce((n, r) => n + r.exam.sections.reduce((k, s) => k + s.questions.length, 0), 0);
+  const found = count(result);
   // Không có lớp chữ (scan), hoặc phông cũ đọc ra chữ hỏng: nhận dạng lại từ ảnh.
   if (found < 2) {
     await ocr(pages, canvas, progress);
     const again = assemble(pages, fileName, true);
-    if (again.sections.reduce((n, s) => n + s.questions.length, 0) >= found) result = again;
+    if (count(again) >= found) result = again;
   }
-  return { exam: result, files: { file, pages: pages.map(({ blob, w, h }) => ({ blob, w, h })) } };
+  return result.map(({ exam, first, last }) => ({ exam, files: { file, pages: pages.slice(first, last + 1).map(({ blob, w, h }) => ({ blob, w, h })) } }));
 }
 
 const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('Trình duyệt không lưu được ảnh trang.'))), 'image/webp', 0.9));
@@ -187,7 +189,8 @@ async function ocr(pages: PageData[], canvas: HTMLCanvasElement, progress: Progr
   } finally { await worker.terminate(); }
 }
 
-function assemble(pages: PageData[], fileName: string, scanned: boolean): Omit<Exam, 'id' | 'createdAt'> {
+type Draft = Omit<Exam, 'id' | 'createdAt'>;
+function assemble(pages: PageData[], fileName: string, scanned: boolean): { exam: Draft; first: number; last: number }[] {
   const { lines, body } = stripMargins(pages.map((p, k) => buildLines(p.items, k)));
   if (scanned) for (const b of lines) {
     const t = b.runs.map(r => r.t).join('');
@@ -195,7 +198,30 @@ function assemble(pages: PageData[], fileName: string, scanned: boolean): Omit<E
     if (/^\s*Câu\p{L}{1,2}\s*\d{1,3}\s*[.:]/u.test(t)) b.runs = [{ t: t.replace(/^\s*Câu\p{L}{1,2}\s*/u, 'Câu ') }];
   }
   regroup(lines, pages.map(p => p.ink));
-  const seg = segment(lines, { wrap: true, fileName });
+  const parts = splitExams(lines);
+  if (parts.length < 2) return [{ exam: build(pages, lines, body, fileName, scanned), first: 0, last: pages.length - 1 }];
+
+  /* Nhiều đề: mỗi đề chỉ giữ các trang của mình, phần của đề khác trên trang chung được che đi. */
+  const full = new Flow(pages.map(p => p.ink), pages.map(p => p.w), body, lines);
+  const out = parts.map(part => {
+    const own = lines.slice(part.from, part.to), first = own[0].pos!.page;
+    const next = part.to < lines.length ? full.start(part.to) : null;
+    const last = next ? Math.max(first, own[own.length - 1].pos!.page) : pages.length - 1;
+    const space = body.slice(first, last + 1).map(b => ({ ...b }));
+    if (part.from > 0) space[0].top = Math.max(space[0].top, full.start(part.from).y);
+    const shared = next?.page === last ? next.y : null;
+    if (shared !== null) space[last - first].bottom = Math.min(space[last - first].bottom, shared);
+    const exam = build(pages.slice(first, last + 1), own.map(b => ({ ...b, pos: { ...b.pos!, page: b.pos!.page - first } })), space, fileName, scanned, part.key);
+    if (part.warning) exam.warnings.push(part.warning);
+    if (!exam.tailAt && shared !== null) exam.tailAt = { page: last - first, y: shared };
+    return { exam, first, last };
+  });
+  nameParts(out.map(o => o.exam.title), parts).forEach((t, i) => { out[i].exam.title = t; });
+  return out;
+}
+
+function build(pages: PageData[], lines: Block[], body: { top: number; bottom: number }[], fileName: string, scanned: boolean, key?: Block[]): Draft {
+  const seg = segment(lines, { wrap: true, fileName, key });
   const flow = new Flow(pages.map(p => p.ink), pages.map(p => p.w), body, lines);
   const warnings = [...seg.warnings];
   if (scanned) warnings.unshift('Đề là bản scan hoặc dùng phông chữ cũ. Web nhận dạng chữ từ ảnh nên cần soát lại mọi câu.');
@@ -212,6 +238,8 @@ function assemble(pages: PageData[], fileName: string, scanned: boolean): Omit<E
       const flags = [...q.flags];
       if (scanned) flags.unshift('Đọc từ bản scan');
       const image = scanned || complex || figure;
+      // Đủ chữ cái và cả câu hiện bằng ảnh gốc thì chữ máy đọc bị lẫn nhãn của hình không còn quan trọng.
+      if (image && !scanned && q.options.length >= 4) flags.splice(0, flags.length, ...flags.filter(f => f !== 'Có phương án bị trống'));
       // Nội dung nằm trong ảnh cắt, nên ô chọn phải đủ kể cả khi máy đọc sót chữ cái.
       const need = q.options[0]?.key === 'T' || q.options[0]?.key === 'Y' ? 0 : q.type === 'mcq' || q.type === 'tf' ? Math.max(scanned ? 4 : 0, ...s.questions.filter(x => x.type === q.type && x.options[0]?.key !== 'T').map(x => x.options.length)) : 0;
       const options = [...q.options];
@@ -226,7 +254,7 @@ function assemble(pages: PageData[], fileName: string, scanned: boolean): Omit<E
       };
     }),
   }));
-  if (scanned && seg.tail !== null) keyByOrder(lines.slice(seg.tail), sections.flatMap(s => s.questions));
+  if (scanned && (key || seg.tail !== null)) keyByOrder(key ?? lines.slice(seg.tail!), sections.flatMap(s => s.questions));
   const tailCrop = seg.tail !== null ? flow.start(seg.tail) : undefined;
   return {
     title: seg.title, header: seg.header, headerCrops: seg.ranges.header.to ? flow.crops(seg.ranges.header) : undefined, footer: seg.footer,
@@ -260,7 +288,7 @@ function regroup(lines: Block[], ink: Ink[]) {
     let n = 0;
     while (n < 3 && i - n - 1 > 0) {
       const f = lines[i - n - 1], up = lines[i - n - 2], t = text(f);
-      if (f.pos!.page !== page || (f.pos!.left ?? 1) < (head.pos!.left ?? 0) + 0.03 || t.length > 60 || /^[A-Da-d]\s*[.)]|^(?:PHẦN|HẾT)|\p{L}{2,}\s+\p{L}{3,}\s+\p{L}{2,}/iu.test(t)) break;
+      if (f.pos!.page !== page || (f.pos!.left ?? 1) < (head.pos!.left ?? 0) + 0.03 || t.length > 60 || /^[A-Da-d]\s*[.)]|^(?:PHẦN|HẾT|Mã đề|Đề số|Môn|Thời gian|Trang)|\p{L}{2,}\s+\p{L}{3,}\s+\p{L}{2,}/iu.test(t)) break;
       const below = blank(k, mid(f), mid(n ? lines[i - n] : head)), above = up?.pos!.page === page ? blank(k, mid(up), mid(f)) : 99;
       if (below > k.h * 0.006 || below * 1.5 > above) break;
       n++;

@@ -20,6 +20,8 @@ export interface Block {
   cells?: { t: string; x: number }[];
   /** Chữ máy đọc của dòng này không đủ tin để hiển thị thay đề gốc. */
   complex?: boolean;
+  /** Word: nằm trong phần tử thứ mấy của thân văn bản, để cắt file khi có nhiều đề. */
+  at?: number;
 }
 
 export const textOf = (runs: Run[]) => runs.map(r => r.t).join('');

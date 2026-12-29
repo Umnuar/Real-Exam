@@ -110,7 +110,7 @@ function markedKeys(opts: Opt[]): { keys: Set<string>; attr: 'hl' | 'color' | 'u
   return null;
 }
 
-export function segment(input: Block[], opt: { wrap: boolean; fileName: string }): Segmented {
+export function segment(input: Block[], opt: { wrap: boolean; fileName: string; key?: Block[] }): Segmented {
   const blocks = input;
   const texts = blocks.map(b => textOf(b.runs));
   const warnings: string[] = [];
@@ -144,9 +144,12 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
       if (tail !== null) footerTo = tail;
     } else footerTo = end;
   }
+  let other = false;
   if (tail !== null) {
     const extra = texts.slice(tail).filter(t => /^\s*A\s*[.)]\s*\S/.test(t)).length;
     if (extra >= 5) warnings.push('Sau chữ “HẾT” còn nhiều câu hỏi nữa. File có thể chứa nhiều mã đề, web chỉ lấy đề đầu tiên.');
+    // Phần sau là đề khác chứ không phải đáp án: đừng lấy câu hỏi của nó làm đáp án.
+    other = extra >= 5 && !texts.slice(tail).some(keyHead);
   }
 
   /* 2. Chia phần. */
@@ -444,12 +447,16 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
       if (script && BLANK.test(script)) script = undefined;
       key = [...key.slice(0, at), ...key.slice(to)];
     }
-    applyKey(key, out);
+    if (!other) applyKey(key, out);
   }
 
-  const minutes = /(?:thời\s*gian|time)[^\d\n]{0,40}(\d{1,3})\s*(?:phút|minutes|mins?|')/iu.exec(texts.slice(0, Math.max(headerTo, 1)).join(' ') || '')
+  if (opt.key) applyKey(opt.key, out);
+
+  // Đầu đề Word hay nằm trong bảng hai cột.
+  const heads = blocks.slice(0, headerTo).map((b, i) => (b.table ? b.table.flat().join('\n').replace(/\s+(?=(?:Môn|Thời gian|Mã đề|MÃ ĐỀ|Năm học|NĂM HỌC|Ngày|\(Đề)(?!\p{L}))/gu, '\n') : texts[i]));
+  const minutes = /(?:thời\s*gian|time)[^\d\n]{0,40}(\d{1,3})\s*(?:phút|minutes|mins?|')/iu.exec((heads.length ? heads : texts.slice(0, 1)).join(' ') || '')
     ?? /thời\s*gian[^\d\n]{0,40}(\d{1,3})\s*phút/iu.exec(texts.slice(0, 40).join(' '));
-  const titleLine = texts.slice(0, headerTo).join('\n').split('\n')
+  const titleLine = heads.join('\n').split(/[\n\t]/)
     .map(t => t.trim()).find(t => /^(?:ENGLISH (?:TEST|EXAM)|ĐỀ|KỲ THI|KÌ THI|KIỂM TRA|BÀI KIỂM TRA|BÀI THI)/.test(t) && t.length < 140);
 
   return {

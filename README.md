@@ -77,6 +77,8 @@ Trang kết quả xuất file `.realexam` gồm đề và bài làm; người ch
 
 Có lời bài nghe thì tạo được file MP3 bằng ElevenLabs ngay khi soát đề: giọng ngẫu nhiên, mỗi người nói một giọng. Người nghe đổi được tốc độ 0,5x đến 2x.
 
+File có nhiều đề (nhiều mã đề, tuyển tập) được tách thành từng đề riêng. Đáp án gom cuối file được chia theo tên đề hoặc cột mã đề; không rõ của đề nào thì web không dùng và báo lại.
+
 Đề mẫu tạo bằng `scripts/make-english.py`, mẫu trống để soạn đề tạo bằng `scripts/make-template-english.py`.
 
 ## Mã nguồn

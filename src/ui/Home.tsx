@@ -16,6 +16,7 @@ export function Home() {
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [busy, setBusy] = useState<{ msg: string; ratio: number } | null>(null);
   const [error, setError] = useState('');
+  const [split, setSplit] = useState<{ n: number; name: string } | null>(null);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const refresh = () => Promise.all([listExams().then(setExams), listAttempts().then(setAttempts)]).catch(() => setError('Trình duyệt không cho lưu dữ liệu. Hãy tắt chế độ ẩn danh rồi thử lại.'));
@@ -27,11 +28,15 @@ export function Home() {
   const take = async (f?: File | null) => {
     if (!f || busy) return;
     setError('');
+    setSplit(null);
     setBusy({ msg: 'Đang mở file', ratio: 0 });
     try {
       if (/\.realexam$/i.test(f.name)) return go(`#/ket-qua/${await openAttempt(f)}`);
-      const e = await importFile(f, (msg, ratio) => setBusy({ msg, ratio }));
-      go(`#/soat/${e.id}`);
+      const list = await importFile(f, (msg, ratio) => setBusy({ msg, ratio }));
+      if (list.length === 1) return go(`#/soat/${list[0].id}`);
+      await refresh();
+      setSplit({ n: list.length, name: f.name });
+      document.getElementById('de-cua-toi')?.scrollIntoView();
     } catch (e) {
       console.error(e);
       setError(e instanceof Error && /[à-ỹ]/i.test(e.message) ? e.message : 'Không đọc được file này. Hãy thử file khác.');
@@ -63,7 +68,8 @@ export function Home() {
     </div></div>
     <div className="wrap body">
     <PublicList list={online} exams={exams ?? []} attempts={attempts} reload={() => { refresh(); load(); }} />
-    {!!mineOnly?.length && <section><h2>Đề trên máy này</h2>
+    {!!mineOnly?.length && <section id="de-cua-toi"><h2>Đề trên máy này</h2>
+      {split && <p className="notice" role="status">File {split.name} có {split.n} đề, web đã tách thành {split.n} đề riêng. Hãy soát từng đề trước khi làm.</p>}
       <ul className="exams">{mineOnly.map(e => {
         const mine = attempts.filter(a => a.examId === e.id);
         const open = mine.find(a => !a.submittedAt);

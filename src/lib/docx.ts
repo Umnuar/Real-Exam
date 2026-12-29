@@ -59,7 +59,16 @@ export async function parseDocx(file: Blob, converted: Set<string> = new Set()):
     styles.set(attr(s, 'styleId') ?? '', { numPr: kid(kid(s, 'pPr'), 'numPr'), base: val(kid(s, 'basedOn')), rPr: kid(s, 'rPr') });
   const ctx: Ctx = { rels, media, converted, styles, fields: [], num: numbering(await xml('word/numbering.xml')) };
   const body = kid(doc.documentElement, 'body');
-  return kids(body).flatMap(e => blockOf(e, ctx));
+  return kids(body).flatMap((e, at) => blockOf(e, ctx).map(b => ({ ...b, at })));
+}
+
+/** Bản sao file Word chỉ giữ các phần tử từ from tới trước to, để đề gốc của mỗi đề không lẫn đề khác hay đáp án. */
+export async function cutDocx(file: Blob, from: number, to: number): Promise<Blob> {
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const doc = new DOMParser().parseFromString(await zip.file('word/document.xml')!.async('string'), 'application/xml');
+  kids(kid(doc.documentElement, 'body')).forEach((e, i) => { if ((i < from || i >= to) && e.localName !== 'sectPr') e.remove(); });
+  zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 }
 
 function blockOf(e: Element, ctx: Ctx): Block[] {
