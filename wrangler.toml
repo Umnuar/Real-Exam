@@ -15,9 +15,17 @@ ALLOW_ORIGIN = "https://umnuar.github.io"
 name = "COUNTER"
 class_name = "Counter"
 
+[[durable_objects.bindings]]
+name = "LIBRARY"
+class_name = "Library"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Counter"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Library"]
 
 [observability]
 enabled = true

@@ -83,6 +83,10 @@ export interface Exam {
   fileName: string;
   createdAt: number;
   ready: boolean;
+  /** Bản tải từ kho công khai; số là lần đăng, khác với kho thì tải lại. */
+  online?: number;
+  /** Đề của máy này đã đăng lên kho lúc nào. */
+  published?: number;
 }
 
 /** Tệp nặng để riêng, không nạp khi chỉ liệt kê đề. */

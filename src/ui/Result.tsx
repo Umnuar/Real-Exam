@@ -64,7 +64,7 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
         {r.pending > 0 && <p className="hlt">Chưa gồm {fmt(r.pending)} điểm tự luận chờ chấm.</p>}
         {r.tempCount > 0 && <p className="hlt">Gồm {fmt(r.temp)} điểm tự luận do AI chấm tạm, người chấm có thể sửa.</p>}
         {GRADER_URL && !a.by && <AutoGrade todo={r.rows.filter(x => byHand(x.q) && x.mark.status === 'pending' && isAnswered(x.q, a)).map(x => withContext(exam, x.q))} a={a} update={update} />}
-        {r.nokey > 0 && <p className="hlt">{fmt(r.nokey)} điểm chưa chấm được vì thiếu đáp án. <a href={`#/soat/${exam.id}`}>Nhập đáp án</a></p>}
+        {r.nokey > 0 && <p className="hlt">{fmt(r.nokey)} điểm chưa chấm được vì thiếu đáp án. {!exam.online && <a href={`#/soat/${exam.id}`}>Nhập đáp án</a>}</p>}
         {r.byAi > 0 && <p className="hlt">{fmt(r.byAi)} điểm chấm theo đáp án AI chưa kiểm tra.</p>}
         {failed && <p className="error" role="alert">Chưa lưu được điểm vừa chấm.</p>}
         <table><thead><tr><th>Phần</th><th>Đúng</th><th>Điểm</th></tr></thead><tbody>

@@ -2,22 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { importFile } from '../lib/importFile.ts';
 import { listAttempts, listExams, removeExam } from '../lib/store.ts';
 import { startAttempt } from '../lib/attempt.ts';
-import { fmt, summarize } from '../lib/grade.ts';
 import type { Attempt, Exam } from '../lib/types.ts';
 import { openAttempt } from '../lib/share.ts';
+import { type Entry, listOnline } from '../lib/online.ts';
+import { GRADER_URL } from '../config.ts';
+import { PublicList, Tries } from './Library.tsx';
 import { go } from './common.tsx';
 
-const date = (t: number) => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export function Home() {
   const [exams, setExams] = useState<Exam[] | null>(null);
+  const [online, setOnline] = useState<Entry[] | null>([]);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [busy, setBusy] = useState<{ msg: string; ratio: number } | null>(null);
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const refresh = () => Promise.all([listExams().then(setExams), listAttempts().then(setAttempts)]).catch(() => setError('Trình duyệt không cho lưu dữ liệu. Hãy tắt chế độ ẩn danh rồi thử lại.'));
-  useEffect(() => { document.title = 'Real Exam'; refresh(); }, []);
+  const load = () => { if (GRADER_URL) listOnline().then(setOnline, () => setOnline(null)); };
+  useEffect(() => { document.title = 'Real Exam'; refresh(); load(); }, []);
+  // Đề lấy từ kho công khai hiện ở mục riêng; đề đã bị gỡ thì vẫn giữ ở đây cùng điểm.
+  const mineOnly = exams?.filter(e => !e.online || !online?.some(o => o.id === e.id));
 
   const take = async (f?: File | null) => {
     if (!f || busy) return;
@@ -49,7 +54,7 @@ export function Home() {
       {busy ? <div role="status"><p>{busy.msg}…</p><progress value={busy.ratio} max={1} /></div> : <>
         <p className="droptitle">Kéo thả file đề vào đây</p>
         <button type="button" className="btn primary" onClick={() => input.current?.click()}>Chọn file PDF hoặc Word</button>
-        <p className="muted">Chưa có đề? Thử <button type="button" className="link" onClick={() => sample('docx')}>đề mẫu Word</button> hoặc <button type="button" className="link" onClick={() => sample('pdf')}>đề mẫu PDF</button>, <button type="button" className="link" onClick={() => sample('docx', 'tieng-anh')}>đề tiếng Anh</button></p>
+        <p className="muted">Chưa có đề? Thử <button type="button" className="link" onClick={() => sample('docx')}>đề mẫu Word</button>, <button type="button" className="link" onClick={() => sample('pdf')}>đề mẫu PDF</button> hoặc <button type="button" className="link" onClick={() => sample('docx', 'tieng-anh')}>đề tiếng Anh</button></p>
       </>}
       {error && <p className="error" role="alert">{error}</p>}
       <input ref={input} type="file" accept=".pdf,.docx,.doc,.realexam" hidden onChange={e => { take(e.target.files?.[0]); e.target.value = ''; }} />
@@ -57,8 +62,9 @@ export function Home() {
 
     </div></div>
     <div className="wrap body">
-    {!!exams?.length && <section><h2>Đề đã tải</h2>
-      <ul className="exams">{exams.map(e => {
+    <PublicList list={online} exams={exams ?? []} attempts={attempts} reload={() => { refresh(); load(); }} />
+    {!!mineOnly?.length && <section><h2>Đề trên máy này</h2>
+      <ul className="exams">{mineOnly.map(e => {
         const mine = attempts.filter(a => a.examId === e.id);
         const open = mine.find(a => !a.submittedAt);
         const n = e.sections.reduce((k, s) => k + s.questions.length, 0);
@@ -68,14 +74,12 @@ export function Home() {
             <div className="row">
               {open ? <a className="btn primary small" href={`#/lam/${open.id}`}>Làm tiếp</a>
                 : e.ready && <button type="button" className="btn primary small" onClick={async () => go(`#/lam/${await startAttempt(e)}`)}>Làm bài</button>}
-              <a className={'btn small' + (e.ready ? '' : ' primary')} href={`#/soat/${e.id}`}>{e.ready ? 'Sửa đề' : 'Soát đề'}</a>
+              {e.ready && !e.online && GRADER_URL && <a className="btn small" href={`#/dang/${e.id}`}>{e.published ? 'Đã đăng' : 'Đăng công khai'}</a>}
+              {!e.online && <a className={'btn small' + (e.ready ? '' : ' primary')} href={`#/soat/${e.id}`}>{e.ready ? 'Sửa đề' : 'Soát đề'}</a>}
               <button type="button" className="link" onClick={async () => { if (confirm(`Xoá “${e.title}” và mọi bài đã làm của đề này?`)) { await removeExam(e.id); refresh(); } }}>Xoá</button>
             </div>
           </div>
-          {mine.some(a => a.submittedAt) && <ul className="tries">{mine.filter(a => a.submittedAt).map(a => {
-            const r = summarize(e, a);
-            return <li key={a.id}><a href={`#/ket-qua/${a.id}`}>{date(a.submittedAt!)}</a> <b>{fmt(r.score)}/{fmt(r.max)}</b> <span className="muted">{[a.by, a.retry && 'làm lại câu sai', r.pending > 0 && 'còn tự luận chờ chấm'].filter(Boolean).join(', ')}</span></li>;
-          })}</ul>}
+          <Tries exam={e} attempts={mine} />
         </li>;
       })}</ul>
     </section>}
@@ -97,7 +101,7 @@ export function Home() {
       <p>Người làm bấm “Gửi bài để chấm” ở trang kết quả rồi gửi bạn file .realexam. Thả file đó vào ô phía trên để chấm. <a href="#/ai">Cài đặt AI gợi ý điểm</a></p>
     </section>
     </div>
-    <p className="muted foot">Đề và bài làm chỉ lưu trên trình duyệt này.</p>
+    <p className="muted foot">Bài làm và điểm chỉ lưu trên trình duyệt này. Đề chỉ lên mạng khi bạn bấm đăng công khai.</p>
     </div>
   </main>;
 }

@@ -9,6 +9,7 @@ import { FilesProvider, Html, Missing, RichEdit, Switch, go, needsReview, points
 import { Original } from './Original.tsx';
 import { QuestionView, SectionHead, TYPE_NAME, answerText } from './QuestionView.tsx';
 import { aiEnabled, solve } from './ai.ts';
+import { GRADER_URL } from '../config.ts';
 import { withContext } from '../lib/passages.ts';
 import { ListenSetup, listenReady } from './Listening.tsx';
 
@@ -16,7 +17,7 @@ export function Review({ id }: { id: string }) {
   const [exam, setExam] = useState<Exam | null | undefined>(null);
   useEffect(() => { getExam(id).then(setExam); }, [id]);
   if (exam === null) return null;
-  if (!exam) return <Missing what="đề này" />;
+  if (!exam || exam.online) return <Missing what="đề này để soát" />;
   return <FilesProvider exam={exam}><Editor exam={exam} setExam={setExam} /></FilesProvider>;
 }
 
@@ -100,7 +101,9 @@ function Editor({ exam, setExam }: { exam: Exam; setExam: (e: Exam) => void }) {
       <span className="grow title">Soát đề</span>
       <div className="narrow"><Switch label="Khung đang xem" value={tab} onChange={setTab} items={[['goc', 'Đề gốc'], ['web', 'Bản web']]} /></div>
       {left > 0 ? <button type="button" className="btn hl" onClick={next}>Còn {left} chỗ cần soát</button>
-        : <button type="button" className="btn primary" disabled={!all.length || !!work} onClick={() => finish(true)}>Bắt đầu làm bài</button>}
+        : <>
+          {GRADER_URL && <button type="button" className="btn" disabled={!all.length || !!work} onClick={() => { update(e => { e.ready = true; }); go(`#/dang/${exam.id}`); }}>Đăng công khai</button>}
+          <button type="button" className="btn primary" disabled={!all.length || !!work} onClick={() => finish(true)}>Bắt đầu làm bài</button></>}
     </header>
     {drawQ && <div className="drawbar" role="status">Kéo chuột trên đề gốc để khoanh vùng cho {drawQ.label || `câu ${drawQ.num}`}. <button type="button" className="link" onClick={() => { setDrawFor(null); setTab('web'); }}>Thôi</button></div>}
 

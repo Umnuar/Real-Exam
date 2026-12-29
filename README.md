@@ -46,6 +46,10 @@ Không có máy chủ nên người chấm tự nhập khoá ở trang `#/ai` (N
 
 Cần một máy chủ nhỏ giữ khoá API, vì mọi thứ trong GitHub Pages đều công khai. Xem [worker/README.md](worker/README.md). Điểm AI được tính tạm và ghi rõ, người chấm chốt hoặc sửa lại.
 
+## Đăng đề công khai
+
+Soát xong, bấm “Đăng công khai” và nhập mã đăng đề. Đề hiện ở trang đầu cho mọi người, kèm link riêng `#/de/ID`; file nghe đi cùng đề. Người làm không cần mã, điểm lưu trên trình duyệt của họ. Đăng lại thì bản mới thay bản cũ, bài đã làm vẫn còn. Cách bật: [worker/README.md](worker/README.md).
+
 ## Gửi bài cho người chấm
 
 Trang kết quả xuất file `.realexam` gồm đề và bài làm; người chấm thả vào trang đầu. File nằm trên máy người làm nên có thể bị sửa, không dùng thay cho thi có giám sát.

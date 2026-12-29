@@ -63,6 +63,7 @@ input.n { width: 76px; }
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 .duo > section { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
 .home .duo h2 { margin-top: 0; }
+.public { max-width: 640px; justify-items: start; } .public > p { margin: 0; } .public form { display: grid; gap: 14px; } .public form label { display: grid; gap: 6px; font-weight: 600; } .public a { overflow-wrap: anywhere; } .public .notice { width: 100%; }
 .lead { font-size: 18px; max-width: 34em; color: #333c52; }
 .drop { background: var(--paper); border: 2px dashed var(--edge); border-radius: 16px; box-shadow: var(--shadow); min-height: 270px; align-content: center; padding: 36px 24px; display: grid; justify-items: center; gap: 14px; text-align: center; font-size: 17px; }
 .drop.over { border-color: var(--pen); background: var(--pen-soft); }
