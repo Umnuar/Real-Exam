@@ -1,6 +1,8 @@
 name = "real-exam"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
+# Giữ các biến nhập tay trên Cloudflare mỗi khi cài lại
+keep_vars = true
 
 [vars]
 API_BASE = "https://api.nightrouter.ai"
@@ -9,7 +11,7 @@ DAILY_LIMIT = "200"
 ALLOW_ORIGIN = "https://umnuar.github.io"
 
 [[durable_objects.bindings]]
-name = "real-exam"
+name = "COUNTER"
 class_name = "Counter"
 
 [[migrations]]

@@ -25,7 +25,7 @@ export class Counter extends DurableObject {
 }
 
 const same = async (a, b) => {
-  const h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s.normalize('NFC').trim())));
+  const h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s).normalize('NFC').trim())));
   const [x, y] = await Promise.all([h(a), h(b)]);
   return x.reduce((d, v, i) => d | (v ^ y[i]), 0) === 0;
 };
@@ -61,7 +61,7 @@ async function grade(req, env, counter, day) {
   try { content = gradeParts(input); } catch (e) { throw new HttpError(400, e.message); }
 
   if (!await counter.add(day, 'cham', Number(env.DAILY_LIMIT) || 200)) throw new HttpError(429, 'Hôm nay đã hết lượt chấm AI. Người chấm vẫn chấm tay được.');
-  const client = new Anthropic({ apiKey: env.API_KEY, authToken: null, baseURL: env.API_BASE, timeout: 90000, maxRetries: 1 });
+  const client = new Anthropic({ apiKey: String(env.API_KEY).trim(), authToken: null, baseURL: env.API_BASE, timeout: 90000, maxRetries: 1 });
   const r = await client.messages.create({ model: env.MODEL, max_tokens: 8000, output_config: { effort: 'medium' }, system: GRADE_SYSTEM, messages: [{ role: 'user', content }] });
   if (r.stop_reason !== 'end_turn') throw new HttpError(502, 'AI không chấm được câu này. Hãy nhờ người chấm.');
   try { return sumGrade(pickJson(r.content.map(x => (x.type === 'text' ? x.text : '')).join('')), points); }
@@ -80,13 +80,16 @@ export default {
     try {
       const path = new URL(req.url).pathname;
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
-      const missing = [!env.API_KEY && 'API_KEY', !(String(env.CLASS_CODE ?? '').trim().length >= 6) && 'CLASS_CODE (ít nhất 6 ký tự)'].filter(Boolean);
-      if (req.method === 'GET' && path === '/') return send(200, { ten: 'Real Exam, máy chủ chấm tự luận', sanSang: !missing.length, ...(missing.length && { conThieu: missing }) });
+      const missing = [!String(env.API_KEY ?? '').trim() && 'API_KEY', !(String(env.CLASS_CODE ?? '').trim().length >= 6) && 'CLASS_CODE (ít nhất 6 ký tự)'].filter(Boolean);
+      const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); // ngày theo giờ Việt Nam
+      const counter = env.COUNTER?.get(env.COUNTER.idFromName('chung'));
+      if (req.method === 'GET' && path === '/') {
+        const loi = await (async () => { await counter.read(day, 'cham'); })().then(() => '', e => String(e?.message ?? e).slice(0, 200));
+        return send(200, { ten: 'Real Exam, máy chủ chấm tự luận', sanSang: !missing.length && !loi, ...(missing.length && { conThieu: missing }), ...(loi && { boDem: loi }) });
+      }
       if (req.method !== 'POST' || (path !== '/ma-lop' && path !== '/cham')) return send(404, { error: 'Không có địa chỉ này.' });
       if (!allowed) return send(403, { error: 'Trang web này không được phép dùng máy chủ chấm.' });
       if (missing.length) return send(503, { error: 'Máy chủ chấm chưa cài xong.' });
-      const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); // ngày theo giờ Việt Nam
-      const counter = env.COUNTER.get(env.COUNTER.idFromName('chung'));
       await checkCode(req, env, counter, day);
       return send(200, path === '/ma-lop' ? { ok: true } : await grade(req, env, counter, day));
     } catch (e) {
@@ -94,7 +97,8 @@ export default {
       console.error('cham', e?.status, e?.message);
       if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return send(502, { error: 'Khoá API trên máy chủ không dùng được. Hãy báo người chấm.' });
       if (e instanceof Anthropic.RateLimitError) return send(502, { error: 'AI đang quá tải. Hãy thử lại sau ít phút.' });
-      return send(502, { error: 'Không gọi được AI. Hãy thử lại sau.' });
+      if (e instanceof Anthropic.APIError) return send(502, { error: 'Không gọi được AI. Hãy thử lại sau.' });
+      return send(500, { error: 'Máy chủ chấm bị lỗi. Hãy báo người chấm.' });
     }
   },
 };
