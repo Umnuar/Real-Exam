@@ -2,14 +2,13 @@
 
 Cloudflare Worker giữ khoá API, để web trên GitHub Pages chấm tự luận bằng AI ngay khi nộp bài mà không lộ khoá.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Umnuar/Real-Exam/tree/main/worker)
+1. Cloudflare > **Workers & Pages** > **Create application** > **GitHub**, cho phép kết nối rồi chọn repo `Real-Exam`.
+2. Đặt tên `real-exam-cham` (phải trùng `name` trong `wrangler.toml`), **Root directory** là `worker`, **Build command** để trống, **Deploy command** là `npx wrangler deploy`. Bấm **Save and Deploy**.
+3. Mở Worker vừa tạo > **Settings** > **Variables and Secrets** > **Add**, chọn loại **Secret**, thêm `API_KEY` (khoá API) và `CLASS_CODE` (mã lớp, ít nhất 6 ký tự), rồi bấm **Deploy**.
+4. Mở địa chỉ dạng `https://real-exam-cham.<tên>.workers.dev`. Thấy `"sanSang":true` là xong.
+5. Ghi địa chỉ đó vào `GRADER_URL` trong `src/config.ts`.
 
-1. Bấm nút trên, đăng nhập Cloudflare (gói miễn phí) và cho phép kết nối GitHub. Cloudflare chép thư mục này thành một repo mới của bạn.
-2. Điền `API_KEY` (khoá API) và `CLASS_CODE` (mã lớp, ít nhất 6 ký tự). Các ô khác để nguyên.
-3. Bấm triển khai, rồi mở địa chỉ dạng `https://real-exam-cham.<tên>.workers.dev`. Thấy `"sanSang":true` là xong.
-4. Ghi địa chỉ đó vào `GRADER_URL` trong `src/config.ts` của repo chính.
-
-Đổi khoá hay mã lớp: Cloudflare > Workers > real-exam-cham > Settings > Variables and Secrets.
+Đổi khoá hay mã lớp: làm lại bước 3. Nút “Deploy to Cloudflare” báo “Invalid repository URL” với thư mục con này nên không dùng.
 
 ## Chống lạm dụng
 
