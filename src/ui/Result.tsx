@@ -7,7 +7,9 @@ import { FilesProvider, Html, Missing, Switch, go, usePages } from './common.tsx
 import { Original } from './Original.tsx';
 import { QuestionView, SectionHead, answerOf, answerText } from './QuestionView.tsx';
 import { packAttempt } from '../lib/share.ts';
-import { aiEnabled, suggestGrade } from './ai.ts';
+import { GRADER_URL } from '../config.ts';
+import { isAnswered } from '../lib/grade.ts';
+import { WrongCode, aiEnabled, autoGrade, checkCode, classCode, setClassCode, suggestGrade } from './ai.ts';
 
 export function Result({ id }: { id: string }) {
   const [data, setData] = useState<{ a: Attempt; e: Exam } | null | undefined>(null);
@@ -55,6 +57,8 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
         {a.by && <p><b>{a.by}</b></p>}
         <p className="muted">Làm trong {used} phút</p>
         {r.pending > 0 && <p className="hlt">Chưa gồm {fmt(r.pending)} điểm tự luận chờ chấm.</p>}
+        {r.tempCount > 0 && <p className="hlt">Gồm {fmt(r.temp)} điểm tự luận do AI chấm tạm, người chấm có thể sửa.</p>}
+        {GRADER_URL && !a.by && <AutoGrade todo={r.rows.filter(x => x.q.type === 'essay' && x.mark.status === 'pending' && isAnswered(x.q, a)).map(x => x.q)} a={a} update={update} />}
         {r.nokey > 0 && <p className="hlt">{fmt(r.nokey)} điểm chưa chấm được vì thiếu đáp án. <a href={`#/soat/${exam.id}`}>Nhập đáp án</a></p>}
         {r.byAi > 0 && <p className="hlt">{fmt(r.byAi)} điểm chấm theo đáp án AI chưa kiểm tra.</p>}
         {failed && <p className="error" role="alert">Chưa lưu được điểm vừa chấm.</p>}
@@ -86,7 +90,7 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
               <SectionHead s={x.section} />
               {rows.map(({ q, mark }) => <article key={q.id} id={q.id} className="q">
                 <QuestionView q={q} value={answerOf(a, q)} mark={mark} photos={a.photos[q.id]}
-                  extra={<span className={'verdict ' + mark.status}>{LABEL[mark.status]}{mark.score !== null && `, ${fmt(mark.score)} điểm`}</span>} />
+                  extra={<span className={'verdict ' + mark.status}>{LABEL[mark.status]}{mark.score !== null && `, ${fmt(mark.score)} điểm`}{mark.temp && ' (AI chấm tạm)'}</span>} />
                 {q.type !== 'essay' && mark.status !== 'nokey' && <p className="key">Đáp án: <b>{answerText(q)}</b>{q.answerSource === 'ai' && <span className="aitag">Đáp án AI, cần kiểm tra</span>}</p>}
                 {q.type === 'essay' ? <Grade q={q} a={a} ai={ai} update={update} />
                   : q.solution && <details><summary>Lời giải</summary><Html html={q.solution} /></details>}
@@ -97,6 +101,47 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
       </main>
     </div>
   </div>;
+}
+
+/** Chấm tạm phần tự luận ngay sau khi nộp, qua máy chủ giữ khoá API. */
+function AutoGrade({ todo, a, update }: { todo: Question[]; a: Attempt; update: (f: (a: Attempt) => Attempt) => void }) {
+  const pages = usePages();
+  const [code, setCode] = useState(classCode());
+  const [ask, setAsk] = useState(!code);
+  const [left, setLeft] = useState(0);
+  const [error, setError] = useState('');
+  const started = useRef(false);
+  const run = async () => {
+    setError(''); setLeft(todo.length);
+    const errors = await Promise.all(todo.map(async q => {
+      try {
+        const s = await autoGrade(q, pages, a.answers[q.id] ?? '', a.photos[q.id] ?? []);
+        update(x => ({ ...x, ai: { ...x.ai, [q.id]: { ...s, auto: true } } }));
+      } catch (e) { return e; } finally { setLeft(n => n - 1); }
+    }));
+    const e = errors.find(Boolean);
+    if (e instanceof WrongCode) { setClassCode(''); setAsk(true); }
+    if (e) setError(e instanceof Error ? e.message : 'Không chấm được bằng AI.');
+  };
+  useEffect(() => {
+    if (started.current || ask || !pages || !todo.length) return;
+    started.current = true;
+    run();
+  }, [pages, ask]);
+  if (!todo.length) return null;
+  if (left > 0) return <p role="status">AI đang chấm {todo.length} câu tự luận…</p>;
+  if (ask) return <form className="code" onSubmit={async e => {
+    e.preventDefault();
+    if (!code.trim()) return;
+    setClassCode(code.trim()); setError('');
+    try { await checkCode(); started.current = false; setAsk(false); }
+    catch (x) { setClassCode(''); setError(x instanceof Error ? x.message : 'Không kiểm tra được mã lớp.'); }
+  }}>
+    <label>Mã lớp để AI chấm tự luận<input value={code} autoComplete="off" onChange={e => setCode(e.target.value)} /></label>
+    <button className="btn small">Chấm tự luận</button>
+    {error && <p className="error" role="alert">{error}</p>}
+  </form>;
+  return error ? <><p className="error" role="alert">{error}</p><button type="button" className="btn small" onClick={run}>Chấm lại</button></> : null;
 }
 
 function Grade({ q, a, ai, update }: { q: Question; a: Attempt; ai: boolean; update: (f: (a: Attempt) => Attempt) => void }) {
@@ -111,7 +156,7 @@ function Grade({ q, a, ai, update }: { q: Question; a: Attempt; ai: boolean; upd
   return <div className="grade">
     {q.answer ? <details open><summary>Đáp án và thang điểm</summary>{q.solution ? <Html html={q.solution} /> : <p className="pre">{q.answer}</p>}{q.answerSource === 'ai' && <p><span className="aitag">Đáp án AI, cần kiểm tra</span></p>}</details>
       : <p className="muted">Đề không kèm đáp án cho câu này.</p>}
-    {sug && <div className="suggest"><p><b>AI gợi ý {fmt(sug.score)}/{fmt(q.points)} điểm.</b> Người chấm quyết định.</p><p className="pre">{sug.feedback}</p><button type="button" className="btn small" onClick={() => save(sug.score)}>Dùng điểm này</button></div>}
+    {sug && <div className="suggest"><p><b>AI {sug.auto && given === undefined ? 'chấm tạm' : 'gợi ý'} {fmt(sug.score)}/{fmt(q.points)} điểm.</b> Người chấm quyết định.</p><p className="pre">{sug.feedback}</p><button type="button" className="btn small" onClick={() => save(sug.score)}>Dùng điểm này</button></div>}
     <form className="row" onSubmit={e => {
       e.preventDefault();
       const n = Number(v.replace(',', '.'));

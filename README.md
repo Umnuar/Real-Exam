@@ -42,6 +42,10 @@ Máy chủ chưa có đăng nhập. Ai mở được web đều gọi được A
 
 Không có máy chủ nên người chấm tự nhập khoá ở trang `#/ai` (NightRouter hoặc Anthropic). Khoá chỉ nằm trong `localStorage` của trình duyệt đó; không bao giờ ghi khoá vào mã nguồn. AI chấm từng ý, web cộng điểm, người chấm chốt.
 
+### Tự chấm tự luận khi nộp bài
+
+Cần một máy chủ nhỏ giữ khoá API, vì mọi thứ trong GitHub Pages đều công khai. Xem [worker/README.md](worker/README.md). Điểm AI được tính tạm và ghi rõ, người chấm chốt hoặc sửa lại.
+
 ## Gửi bài cho người chấm
 
 Trang kết quả xuất file `.realexam` gồm đề và bài làm; người chấm thả vào trang đầu. File nằm trên máy người làm nên có thể bị sửa, không dùng thay cho thi có giám sát.

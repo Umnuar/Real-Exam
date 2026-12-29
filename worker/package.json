@@ -1,0 +1,19 @@
+{
+  "name": "real-exam-cham",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy" },
+  "dependencies": { "@anthropic-ai/sdk": "^1.25.0" },
+  "devDependencies": { "wrangler": "^4.177.0" },
+  "cloudflare": {
+    "bindings": {
+      "API_KEY": { "description": "Khoá API NightRouter. Nên tạo khoá mới dành riêng cho việc này." },
+      "CLASS_CODE": { "description": "Mã lớp bạn đưa cho học sinh, ít nhất 6 ký tự." },
+      "DAILY_LIMIT": { "description": "Số câu tự luận AI chấm tối đa mỗi ngày." },
+      "MODEL": { "description": "Mô hình AI. Để nguyên nếu không chắc." },
+      "API_BASE": { "description": "Địa chỉ dịch vụ AI. Để nguyên nếu dùng NightRouter." },
+      "ALLOW_ORIGIN": { "description": "Trang web được phép gọi. Để nguyên nếu dùng umnuar.github.io." }
+    }
+  }
+}

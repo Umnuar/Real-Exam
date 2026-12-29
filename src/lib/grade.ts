@@ -1,7 +1,7 @@
 import type { Attempt, Exam, Question, Section } from './types.ts';
 
 export type Status = 'correct' | 'partial' | 'wrong' | 'blank' | 'nokey' | 'pending';
-export interface Mark { status: Status; score: number | null; max: number }
+export interface Mark { status: Status; score: number | null; max: number; /** Điểm AI chấm tạm, chưa có người chốt. */ temp?: boolean }
 
 export const DEFAULT_TF = [0.1, 0.25, 0.5, 1];
 
@@ -44,8 +44,9 @@ export function markQuestion(q: Question, s: Section, a: Attempt): Mark {
   const max = q.points;
   const v = a.answers[q.id] ?? '';
   if (q.type === 'essay') {
-    const m = a.manual[q.id];
-    if (m !== undefined) return { status: m >= max ? 'correct' : m > 0 ? 'partial' : 'wrong', score: m, max };
+    const temp = a.manual[q.id] === undefined && a.ai[q.id]?.auto;
+    const m = temp ? Math.min(max, a.ai[q.id].score) : a.manual[q.id];
+    if (m !== undefined) return { status: m >= max ? 'correct' : m > 0 ? 'partial' : 'wrong', score: m, max, ...(temp && { temp }) };
     return isAnswered(q, a) ? { status: 'pending', score: null, max } : { status: 'blank', score: 0, max };
   }
   if (!hasKey(q)) return { status: 'nokey', score: null, max };
@@ -77,6 +78,8 @@ function totals(rows: { q: Question; mark: Mark }[]) {
     score: sum(r => r.mark.score ?? 0),
     max: sum(r => r.mark.max),
     pending: sum(r => (r.mark.status === 'pending' ? r.mark.max : 0)),
+    temp: sum(r => (r.mark.temp ? r.mark.score! : 0)),
+    tempCount: rows.filter(r => r.mark.temp).length,
     nokey: sum(r => (r.mark.status === 'nokey' ? r.mark.max : 0)),
     byAi: sum(r => (r.q.type !== 'essay' && r.q.answerSource === 'ai' && r.mark.status !== 'nokey' ? r.mark.max : 0)),
   };

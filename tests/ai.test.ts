@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { pickJson, sumGrade } from '../src/lib/aiDirect.ts';
+import { pickJson, sumGrade } from '../worker/src/grade.ts';
 import { checkPack } from '../src/lib/share.ts';
 
 test('web tự cộng điểm từng ý và không vượt điểm tối đa', () => {

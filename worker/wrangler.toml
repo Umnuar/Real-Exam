@@ -1,0 +1,20 @@
+name = "real-exam-cham"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+API_BASE = "https://api.nightrouter.ai"
+MODEL = "claude-haiku-5-5"
+DAILY_LIMIT = "200"
+ALLOW_ORIGIN = "https://umnuar.github.io"
+
+[[durable_objects.bindings]]
+name = "COUNTER"
+class_name = "Counter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Counter"]
+
+[observability]
+enabled = true

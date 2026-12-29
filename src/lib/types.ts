@@ -74,6 +74,9 @@ export interface Exam {
 /** Tệp nặng để riêng, không nạp khi chỉ liệt kê đề. */
 export interface ExamFiles { file: Blob; pages: { blob: Blob; w: number; h: number }[] }
 
+/** auto: máy chủ chấm ngay khi nộp, tính tạm vào tổng tới khi người chấm chốt. */
+export interface AiGrade { score: number; feedback: string; auto?: boolean }
+
 export interface Attempt {
   id: string;
   examId: string;
@@ -89,5 +92,5 @@ export interface Attempt {
   submittedAt: number | null;
   /** Điểm người chấm chốt cho câu tự luận. */
   manual: Record<string, number>;
-  ai: Record<string, { score: number; feedback: string }>;
+  ai: Record<string, AiGrade>;
 }

@@ -1,6 +1,7 @@
 import type { Pages } from './common.tsx';
 import type { Crop, Question } from '../lib/types.ts';
 import { mathText } from '../lib/rich.ts';
+import { GRADER_URL } from '../config.ts';
 import { aiSettings, directGrade, directSolve } from '../lib/aiDirect.ts';
 
 let status: Promise<boolean> | null = null;
@@ -56,6 +57,22 @@ export async function suggestGrade(q: Question, pages: Pages | null, work: strin
   const s = aiSettings(), b = { points: q.points, text: questionText(q), images: await questionImages(q, pages), rubric: q.answer, work, photos };
   return s ? directGrade(s, b) : post<{ score: number; feedback: string }>('/api/ai/grade', b);
 }
+
+const CODE = 'real-exam-ma-lop';
+export const classCode = () => localStorage.getItem(CODE) ?? '';
+export const setClassCode = (c: string) => (c ? localStorage.setItem(CODE, c) : localStorage.removeItem(CODE));
+export class WrongCode extends Error {}
+
+async function grader<T>(path: string, body: unknown): Promise<T> {
+  const r = await fetch(GRADER_URL.replace(/\/$/, '') + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-class-code': encodeURIComponent(classCode()) }, body: JSON.stringify(body) }).catch(() => null);
+  const j = await r?.json().catch(() => null);
+  if (r?.status === 401) throw new WrongCode(j?.error ?? 'Mã lớp không đúng.');
+  if (!r?.ok) throw new Error(j?.error ?? 'Không kết nối được máy chủ chấm.');
+  return j;
+}
+export const checkCode = () => grader('/ma-lop', {});
+export const autoGrade = async (q: Question, pages: Pages | null, work: string, photos: string[]) =>
+  grader<{ score: number; feedback: string }>('/cham', { points: q.points, text: questionText(q), images: await questionImages(q, pages), rubric: q.answer, work, photos });
 
 export async function shrinkPhoto(f: File): Promise<string> {
   const url = URL.createObjectURL(f);
