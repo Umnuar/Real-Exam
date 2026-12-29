@@ -58,3 +58,9 @@ Máy chủ chưa có đăng nhập. Ai mở được web đều gọi được A
 | `server/` | Phục vụ web và gọi AI |
 
 `npm test` chạy kiểm thử. `scripts/make-samples.py` tạo lại đề mẫu.
+
+## Đưa lên GitHub Pages
+
+`.github/workflows/pages.yml` tự build và đăng web mỗi khi `main` có thay đổi. Cần bật một lần ở **Settings > Pages > Source: GitHub Actions**. Địa chỉ: https://umnuar.github.io/Real-Exam/
+
+GitHub Pages chỉ phục vụ tệp tĩnh nên không có AI giải đề và gợi ý điểm; các phần còn lại chạy đủ. Đề và bài làm vẫn chỉ nằm trong trình duyệt của người dùng.
