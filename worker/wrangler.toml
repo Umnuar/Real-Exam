@@ -1,4 +1,4 @@
-name = "real-exam-cham"
+name = "real-exam"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
@@ -9,7 +9,7 @@ DAILY_LIMIT = "200"
 ALLOW_ORIGIN = "https://umnuar.github.io"
 
 [[durable_objects.bindings]]
-name = "COUNTER"
+name = "real-exam"
 class_name = "Counter"
 
 [[migrations]]

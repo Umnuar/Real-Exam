@@ -3,9 +3,9 @@
 Cloudflare Worker giữ khoá API, để web trên GitHub Pages chấm tự luận bằng AI ngay khi nộp bài mà không lộ khoá.
 
 1. Cloudflare > **Workers & Pages** > **Create application** > **GitHub**, cho phép kết nối rồi chọn repo `Real-Exam`.
-2. Đặt tên `real-exam-cham` (phải trùng `name` trong `wrangler.toml`), **Root directory** là `worker`, **Build command** để trống, **Deploy command** là `npx wrangler deploy`. Bấm **Save and Deploy**.
+2. Đặt tên `real-exam` (phải trùng `name` trong `wrangler.toml`), các ô khác để nguyên. Bấm **Save and Deploy**. Sau này `main` thay đổi thì Cloudflare tự cài lại.
 3. Mở Worker vừa tạo > **Settings** > **Variables and Secrets** > **Add**, chọn loại **Secret**, thêm `API_KEY` (khoá API) và `CLASS_CODE` (mã lớp, ít nhất 6 ký tự), rồi bấm **Deploy**.
-4. Mở địa chỉ dạng `https://real-exam-cham.<tên>.workers.dev`. Thấy `"sanSang":true` là xong.
+4. Mở địa chỉ dạng `https://real-exam.<tên>.workers.dev`. Thấy `"sanSang":true` là xong.
 5. Ghi địa chỉ đó vào `GRADER_URL` trong `src/config.ts`.
 
 Đổi khoá hay mã lớp: làm lại bước 3. Nút “Deploy to Cloudflare” báo “Invalid repository URL” với thư mục con này nên không dùng.
