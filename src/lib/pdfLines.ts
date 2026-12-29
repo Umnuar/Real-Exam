@@ -39,11 +39,15 @@ export function buildLines(items: Item[], page: number): Block[] {
     let complex = false;
     const runs: Run[] = [];
     let end = -1;
+    const cells: { t: string; a: number; b: number }[] = [];
     for (const i of l) {
       const off = i.base - main;
       const small = i.h < em * 0.8;
       if (Math.abs(off) > em * 0.2 || small || ODD.test(i.t) || LEGACY.test(i.font ?? '') || MATHFONT.test(i.font ?? '')) complex = true;
       const gap = i.x - end;
+      const cell = cells[cells.length - 1];
+      if (cell && gap < em * 0.8) { cell.t += (gap > em * 0.18 ? ' ' : '') + i.t; cell.b = i.x + i.w; }
+      else cells.push({ t: i.t, a: i.x, b: i.x + i.w });
       if (end >= 0 && gap > em * 0.18 && !/\s$/.test(runs[runs.length - 1]?.t ?? '') && !/^\s/.test(i.t))
         runs.push({ t: gap > em * 1.6 ? '\t' : ' ' });
       runs.push({
@@ -58,6 +62,7 @@ export function buildLines(items: Item[], page: number): Block[] {
     const conf = Math.min(100, ...l.map(i => i.conf ?? 100));
     return {
       runs,
+      cells: cells.map(c => ({ t: c.t.normalize('NFC').replace(/\s+/g, ' ').trim(), x: (c.a + c.b) / 2 })),
       brk: k === 0 || rights[k - 1] < L + W * 0.86 || lefts[k] > lefts[k - 1] + em * 1.2,
       complex: complex || conf < 100,
       pos: { page, top: Math.min(...l.map(i => i.base - i.h * 0.98)), bottom: Math.max(...l.map(i => i.base + i.h * 0.28)) },
