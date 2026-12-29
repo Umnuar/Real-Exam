@@ -3,7 +3,7 @@
 import { type Block, type Run, ATOM, blocksHtml, mathText, plain, slice, textOf, toHtml, trimRuns } from './rich.ts';
 import type { Leak, Option, QType, Question, Section } from './types.ts';
 import { DEFAULT_TF } from './grade.ts';
-import { applyKey, inlineAnswer } from './answerKey.ts';
+import { BLANK, applyKey, inlineAnswer } from './answerKey.ts';
 
 export type Range = { from: number; to: number };
 export interface Segmented {
@@ -278,6 +278,7 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
       for (const b of body) for (const f of b.flags ?? []) flags.add(f);
       const stem = blocksHtml(split ? split.stem : body);
       if (!plain(stem) && !/<img|<math/.test(stem)) flags.add('Không đọc được nội dung câu');
+      if (BLANK.test(bodyText)) flags.add('Câu này còn chỗ chưa điền trong file mẫu');
       if (/[\uE000-\uF8FF\uFFFD]/.test(bodyText)) flags.add('Có ký tự lạ, thường là công thức đọc sai');
 
       if (solution.length) {
@@ -351,6 +352,7 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
     if (!s.questions.length) warnings.push(`Phần “${plain(s.title)}” chưa tách được câu nào.`);
   }
 
+  if (BLANK.test(headerText)) warnings.push('Đầu đề còn chỗ trong ngoặc vuông [ ] chưa điền.');
   if (tail !== null) applyKey(blocks.slice(tail), out);
 
   const minutes = /(?:thời\s*gian|time)[^\d\n]{0,40}(\d{1,3})\s*(?:phút|minutes|mins?|')/iu.exec(texts.slice(0, Math.max(headerTo, 1)).join(' ') || '')

@@ -50,6 +50,20 @@ export function Home() {
     </div>
     {error && <p className="error" role="alert">{error}</p>}
 
+    <section className="tpl"><h2>Tự soạn đề</h2>
+      <p>Tải file Word có sẵn khung các phần, câu và bảng đáp án. Điền nội dung vào chỗ trong ngoặc vuông, lưu lại rồi thả vào ô phía trên.</p>
+      <a className="btn" href={`${import.meta.env.BASE_URL}samples/mau-soan-de.docx`} download="mau-soan-de.docx">Tải mẫu soạn đề (.docx)</a>
+      <details><summary>Cách điền để web đọc đúng</summary><ul>
+        <li>Số câu và A, B, C, D do Word tự đánh. Đừng gõ lại.</li>
+        <li>Thêm câu: chép cả câu cùng các phương án rồi dán xuống dưới. Bớt câu: xoá cả câu.</li>
+        <li>Không dùng phần nào thì xoá cả phần đó, giữ nguyên tên các phần còn lại.</li>
+        <li>Công thức: dùng Insert &gt; Equation của Word, không dùng MathType.</li>
+        <li>Hình và bảng: chèn thành dòng riêng dưới câu hỏi, để hình ở kiểu In Line with Text.</li>
+        <li>Giữ dòng HẾT. Đáp án điền vào bảng ở trang cuối, ô thừa để trống.</li>
+        <li>Lưu dạng .docx và tải thẳng file Word lên, không cần đổi sang PDF.</li>
+      </ul></details>
+    </section>
+
     {!!exams?.length && <section><h2>Đề đã tải</h2>
       <ul className="exams">{exams.map(e => {
         const mine = attempts.filter(a => a.examId === e.id);

@@ -1,6 +1,9 @@
 /** Đọc phần đáp án in kèm trong file. Chỉ nhận dạng chắc chắn, còn lại để trống cho người dùng nhập. */
-import { type Block, blocksHtml, mathText, textOf } from './rich.ts';
+import { type Block, blocksHtml, mathText, plain, textOf } from './rich.ts';
 import type { QType, Question, Section } from './types.ts';
+
+/** Chỗ chưa điền trong file mẫu soạn đề (scripts/make-template.py). */
+export const BLANK = /\[(?:Nội dung (?:câu hỏi|ý [a-d])|Phương án [A-D]|Hướng dẫn chấm|TÊN (?:TRƯỜNG|MÔN)[^\]]*)\]/u;
 
 interface Entry { sec: number | null; group: number; num: number; value: string }
 
@@ -141,9 +144,12 @@ export function applyKey(blocks: Block[], sections: Section[], source: 'file' | 
   const unique = new Set(all.map(q => q.num)).size === all.length;
   const withQ = sections.filter(s => s.questions.length);
   const groups = [...new Set(entries.map(e => e.group))];
+  // Đề có thể bỏ bớt phần mà giữ nguyên tên "PHẦN III", nên ưu tiên khớp theo tên thay vì thứ tự.
+  const names = sections.map(s => { const m = /^\s*(?:PHẦN|PART)\s+([IVX]+|\d)(?![\p{L}\d])/iu.exec(plain(s.title)); return m ? roman(m[1].toUpperCase()) - 1 : null; });
+  const named = names.every(n => n !== null) && new Set(names).size === names.length;
   for (const e of entries) {
     let pool: Question[];
-    if (e.sec !== null) pool = sections[e.sec]?.questions ?? [];
+    if (e.sec !== null) pool = sections[named ? names.indexOf(e.sec) : e.sec]?.questions ?? [];
     else if (unique) pool = all;
     else pool = withQ[groups.indexOf(e.group)]?.questions ?? [];
     const q = pool.find(x => x.num === e.num);
@@ -170,6 +176,7 @@ export function applyKey(blocks: Block[], sections: Section[], source: 'file' | 
     for (const q of targets.length ? targets : cur ? [cur] : []) found.set(q, [...(found.get(q) ?? []), b]);
   }
   for (const [q, bs] of found) {
+    if (bs.some(b => BLANK.test(textOf(b.runs)))) continue;
     q.solution = blocksHtml(bs);
     q.answer = mathText(q.solution);
     q.answerSource = 'file';

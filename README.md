@@ -36,6 +36,10 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 
 Máy chủ chưa có đăng nhập. Ai mở được web đều gọi được AI bằng khoá của bạn, nên đừng đặt `HOST=0.0.0.0` trên mạng công cộng khi AI đang bật.
 
+## Mẫu soạn đề
+
+`public/samples/mau-soan-de.docx` là file Word trống, tải được ở trang đầu. Số câu và phương án là đánh số tự động, hướng dẫn nằm trong chú thích bên lề. Chỗ nào chưa điền thì web gắn cờ khi soát đề. Tạo lại bằng `scripts/make-template.py`.
+
 ## Cách đọc đề
 
 - **Word**: đọc thẳng chữ, hình, bảng, công thức Word, số câu tự động. Công thức MathType được vẽ lại và luôn bị gắn cờ để soát.
