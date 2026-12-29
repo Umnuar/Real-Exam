@@ -120,7 +120,7 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
           <div className="nums">{qs.map(q => <button key={q.id} type="button" onClick={() => show(q)} className={(isAnswered(q, a) ? 'on' : '') + (a.marked[q.id] ? ' flag' : '')}
             aria-label={`Câu ${q.num}${sections.length > 1 ? ` phần ${i + 1}` : ''}, ${isAnswered(q, a) ? 'đã làm' : 'chưa làm'}${a.marked[q.id] ? ', cần xem lại' : ''}`}>{q.num}</button>)}</div>
         </div>)}
-        <p className="muted"><span>Đã làm {qs.length - blank.length}/{qs.length}</span><br /><span>{saved === 'ok' ? 'Đã lưu bài' : saved === 'wait' ? 'Đang lưu…' : ''}</span></p>
+        <p className="muted progress"><span>Đã làm <b>{qs.length - blank.length}/{qs.length}</b></span><progress value={qs.length - blank.length} max={qs.length || 1} aria-hidden="true" /><span>{saved === 'ok' ? 'Đã lưu bài' : saved === 'wait' ? 'Đang lưu…' : ''}</span></p>
         {saved === 'fail' && <p className="error" role="alert">Chưa lưu được bài. Đừng đóng trang, hãy giải phóng bộ nhớ trình duyệt.</p>}
       </nav>
       <main>

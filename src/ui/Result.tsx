@@ -54,6 +54,7 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
     <div className="desk">
       <aside className="score">
         <p className="big">{fmt(r.score)}<small>/{fmt(r.max)}</small></p>
+        <progress value={r.score} max={r.max || 1} aria-hidden="true" />
         {a.by && <p><b>{a.by}</b></p>}
         <p className="muted">Làm trong {used} phút</p>
         {r.pending > 0 && <p className="hlt">Chưa gồm {fmt(r.pending)} điểm tự luận chờ chấm.</p>}
