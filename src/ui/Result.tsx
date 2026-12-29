@@ -9,7 +9,7 @@ import { QuestionView, SectionHead, answerOf, answerText } from './QuestionView.
 import { packAttempt } from '../lib/share.ts';
 import { GRADER_URL } from '../config.ts';
 import { isAnswered } from '../lib/grade.ts';
-import { WrongCode, aiEnabled, autoGrade, checkCode, classCode, setClassCode, suggestGrade } from './ai.ts';
+import { WrongCode, aiEnabled, autoGrade, checkCode, classCode, graderReady, setClassCode, suggestGrade } from './ai.ts';
 
 export function Result({ id }: { id: string }) {
   const [data, setData] = useState<{ a: Attempt; e: Exam } | null | undefined>(null);
@@ -108,9 +108,12 @@ function AutoGrade({ todo, a, update }: { todo: Question[]; a: Attempt; update: 
   const pages = usePages();
   const [code, setCode] = useState(classCode());
   const [ask, setAsk] = useState(!code);
+  const [ready, setReady] = useState(false);
   const [left, setLeft] = useState(0);
   const [error, setError] = useState('');
   const started = useRef(false);
+  const any = todo.length > 0;
+  useEffect(() => { if (any) graderReady().then(setReady); }, [any]);
   const run = async () => {
     setError(''); setLeft(todo.length);
     const errors = await Promise.all(todo.map(async q => {
@@ -124,11 +127,11 @@ function AutoGrade({ todo, a, update }: { todo: Question[]; a: Attempt; update: 
     if (e) setError(e instanceof Error ? e.message : 'Không chấm được bằng AI.');
   };
   useEffect(() => {
-    if (started.current || ask || !pages || !todo.length) return;
+    if (started.current || !ready || ask || !pages || !todo.length) return;
     started.current = true;
     run();
-  }, [pages, ask]);
-  if (!todo.length) return null;
+  }, [pages, ask, ready]);
+  if (!todo.length || !ready) return null;
   if (left > 0) return <p role="status">AI đang chấm {todo.length} câu tự luận…</p>;
   if (ask) return <form className="code" onSubmit={async e => {
     e.preventDefault();

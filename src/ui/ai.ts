@@ -70,6 +70,8 @@ async function grader<T>(path: string, body: unknown): Promise<T> {
   if (!r?.ok) throw new Error(j?.error ?? 'Không kết nối được máy chủ chấm.');
   return j;
 }
+/** Máy chủ chưa có khoá hoặc mã lớp thì web coi như chưa có tự chấm. */
+export const graderReady = () => fetch(GRADER_URL).then(r => r.json()).then(j => j.sanSang === true, () => false);
 export const checkCode = () => grader('/ma-lop', {});
 export const autoGrade = async (q: Question, pages: Pages | null, work: string, photos: string[]) =>
   grader<{ score: number; feedback: string }>('/cham', { points: q.points, text: questionText(q), images: await questionImages(q, pages), rubric: q.answer, work, photos });
