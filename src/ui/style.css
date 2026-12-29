@@ -77,7 +77,10 @@ progress { width: min(320px, 70vw); height: 10px; accent-color: var(--pen); }
 .rich table { border-collapse: collapse; margin: .5em 0; display: block; overflow-x: auto; max-width: 100%; }
 .rich td { border: 1px solid var(--ink); padding: 3px 10px; vertical-align: top; }
 .rich td p { margin: 0; }
-.rich math { font-family: 'STIX Two Math', 'Cambria Math', math; }
+.rich math { font-family: 'STIX Two Math', 'Cambria Math', math; math-style: normal; }
+.rich mtable { math-style: inherit; }
+.rich mtd { padding: .15em .3em; }
+.rich sup, .rich sub { line-height: 0; font-size: .72em; }
 .rich .lost { background: var(--hl); padding: 0 4px; }
 .exam-header { padding-bottom: 20px; }
 .exam-header.rich p { text-align: center; }

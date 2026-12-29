@@ -15,7 +15,7 @@ export interface Block {
   brk: boolean;
   table?: string[][];
   flags?: string[];
-  pos?: { page: number; top: number; bottom: number };
+  pos?: { page: number; left?: number; top: number; bottom: number };
   /** PDF: các cụm chữ cách xa nhau trong dòng, x là tâm cụm. Dùng để dò cột của bảng đáp án. */
   cells?: { t: string; x: number }[];
   /** Chữ máy đọc của dòng này không đủ tin để hiển thị thay đề gốc. */

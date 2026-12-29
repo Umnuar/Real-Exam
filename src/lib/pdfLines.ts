@@ -65,7 +65,7 @@ export function buildLines(items: Item[], page: number): Block[] {
       cells: cells.map(c => ({ t: c.t.normalize('NFC').replace(/\s+/g, ' ').trim(), x: (c.a + c.b) / 2 })),
       brk: k === 0 || rights[k - 1] < L + W * 0.86 || lefts[k] > lefts[k - 1] + em * 1.2,
       complex: complex || conf < 100,
-      pos: { page, top: Math.min(...l.map(i => i.base - i.h * 0.98)), bottom: Math.max(...l.map(i => i.base + i.h * 0.28)) },
+      pos: { page, left: lefts[k], top: Math.min(...l.map(i => i.base - i.h * 0.98)), bottom: Math.max(...l.map(i => i.base + i.h * 0.28)) },
     };
   });
 }

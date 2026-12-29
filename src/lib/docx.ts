@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { ATOM, type Block, type Run, esc, textOf, toHtml, trimRuns } from './rich.ts';
 import { ommlToMathml } from './omml.ts';
+import { END, SUB, SUP, eqToMathml } from './eqField.ts';
 
 const kids = (e: Element | null | undefined) => (e ? [...e.children] : []);
 const kid = (e: Element | null | undefined, n: string) => kids(e).find(c => c.localName === n);
@@ -15,8 +16,13 @@ const LOST_FLAG = 'Có hình hoặc công thức web không vẽ được. Hãy 
 
 /** Ký tự hay gặp trong phông Symbol. */
 const SYMBOL: Record<string, string> = {
-  a: 'α', b: 'β', g: 'γ', d: 'δ', e: 'ε', l: 'λ', m: 'μ', p: 'π', q: 'θ', r: 'ρ', s: 'σ', t: 'τ', w: 'ω', f: 'φ', j: 'φ', D: 'Δ', W: 'Ω', S: 'Σ', F: 'Φ',
-  '\xA3': '≤', '\xB3': '≥', '\xB9': '≠', '\xB1': '±', '\xB4': '×', '\xA5': '∞', '\xAE': '→', '\xDB': '⇔', '\xDE': '⇒', '\xCE': '∈', '\xCF': '∉', '\xC7': '∩', '\xC8': '∪', '\xCC': '⊂', '\xB0': '°', '\xD0': '∠', '\x5E': '⊥', '\xBB': '≈', '\xB7': '·', '\xAB': '↔', '\x22': '∀', '\x24': '∃', '\xD6': '√', '\xC6': '∅',
+  a: 'α', b: 'β', c: 'χ', d: 'δ', e: 'ε', f: 'φ', g: 'γ', h: 'η', i: 'ι', j: 'ϕ', k: 'κ', l: 'λ', m: 'μ', n: 'ν', o: 'ο', p: 'π', q: 'θ', r: 'ρ', s: 'σ', t: 'τ', u: 'υ', v: 'ϖ', w: 'ω', x: 'ξ', y: 'ψ', z: 'ζ',
+  A: 'Α', B: 'Β', C: 'Χ', D: 'Δ', E: 'Ε', F: 'Φ', G: 'Γ', H: 'Η', I: 'Ι', J: 'ϑ', K: 'Κ', L: 'Λ', M: 'Μ', N: 'Ν', O: 'Ο', P: 'Π', Q: 'Θ', R: 'Ρ', S: 'Σ', T: 'Τ', U: 'Υ', V: 'ς', W: 'Ω', X: 'Ξ', Y: 'Ψ', Z: 'Ζ',
+  '"': '∀', $: '∃', "'": '∋', '*': '∗', '-': '−', '@': '≅', '\\': '∴', '^': '⊥', '~': '∼',
+  '\xA1': 'ϒ', '\xA2': '′', '\xA3': '≤', '\xA4': '⁄', '\xA5': '∞', '\xA6': 'ƒ', '\xAB': '↔', '\xAC': '←', '\xAD': '↑', '\xAE': '→', '\xAF': '↓',
+  '\xB0': '°', '\xB1': '±', '\xB2': '″', '\xB3': '≥', '\xB4': '×', '\xB5': '∝', '\xB6': '∂', '\xB7': '·', '\xB8': '÷', '\xB9': '≠', '\xBA': '≡', '\xBB': '≈', '\xBC': '…',
+  '\xC0': 'ℵ', '\xC1': 'ℑ', '\xC2': 'ℜ', '\xC3': '℘', '\xC4': '⊗', '\xC5': '⊕', '\xC6': '∅', '\xC7': '∩', '\xC8': '∪', '\xC9': '⊃', '\xCA': '⊇', '\xCB': '⊄', '\xCC': '⊂', '\xCD': '⊆', '\xCE': '∈', '\xCF': '∉',
+  '\xD0': '∠', '\xD1': '∇', '\xD5': '∏', '\xD6': '√', '\xD7': '⋅', '\xD8': '¬', '\xD9': '∧', '\xDA': '∨', '\xDB': '⇔', '\xDC': '⇐', '\xDD': '⇑', '\xDE': '⇒', '\xDF': '⇓', '\xE5': '∑', '\xF2': '∫',
 };
 
 interface Ctx {
@@ -24,6 +30,8 @@ interface Ctx {
   media: Map<string, string>;
   converted: Set<string>;
   num: ReturnType<typeof numbering>;
+  /** Các trường Word đang mở (lồng nhau được): mã trường, và đã sang phần kết quả chưa. */
+  fields: { code: string; result: boolean }[];
   styles: Map<string, { numPr?: Element; base?: string; rPr?: Element }>;
 }
 
@@ -49,7 +57,7 @@ export async function parseDocx(file: Blob, converted: Set<string> = new Set()):
   const styles: Ctx['styles'] = new Map();
   for (const s of kids((await xml('word/styles.xml'))?.documentElement)) if (s.localName === 'style')
     styles.set(attr(s, 'styleId') ?? '', { numPr: kid(kid(s, 'pPr'), 'numPr'), base: val(kid(s, 'basedOn')), rPr: kid(s, 'rPr') });
-  const ctx: Ctx = { rels, media, converted, styles, num: numbering(await xml('word/numbering.xml')) };
+  const ctx: Ctx = { rels, media, converted, styles, fields: [], num: numbering(await xml('word/numbering.xml')) };
   const body = kid(doc.documentElement, 'body');
   return kids(body).flatMap(e => blockOf(e, ctx));
 }
@@ -188,7 +196,26 @@ function run(r: Element, ctx: Ctx, base: Partial<Run>, out: Run[], flags: Set<st
   const s = style(rPr, cs ? style(cs.rPr, base) : base);
   const symbol = /^Symbol$/i.test(attr(kid(rPr, 'rFonts'), 'ascii') ?? '');
   for (const e of kids(r)) {
+    const field = ctx.fields[ctx.fields.length - 1];
+    const eq = !!field && /^\s*EQ\b/i.test(field.code);
+    if (eq && field.result && e.localName === 't') continue;
+    if (field && !field.result && (e.localName === 'instrText' || e.localName === 'sym')) {
+      const t = e.localName === 'sym' ? sym(String.fromCharCode(parseInt(attr(e, 'char') ?? '0', 16)), flags) : symbol ? sym(e.textContent ?? '', flags) : e.textContent ?? '';
+      field.code += s.sup || s.sub ? (s.sup ? SUP : SUB) + t + END : t;
+      continue;
+    }
     switch (e.localName) {
+      case 'fldChar': {
+        const k = attr(e, 'fldCharType');
+        if (k === 'begin') ctx.fields.push({ code: '', result: false });
+        else if (k === 'separate' && field) field.result = true;
+        else if (k === 'end' && ctx.fields.pop() && eq) {
+          const html = eqToMathml(field.code), outer = ctx.fields[ctx.fields.length - 1];
+          if (outer && !outer.result) outer.code += field.code.replace(/^\s*EQ\s*/i, '');
+          else { out.push({ t: ATOM, html }); flags.add('Có công thức kiểu cũ (trường EQ), cần so với đề gốc'); }
+        }
+        break;
+      }
       case 't': {
         const t = e.textContent ?? '';
         out.push({ ...s, t: symbol ? sym(t, flags) : t });
@@ -214,7 +241,7 @@ function sym(t: string, flags: Set<string>): string {
   return [...t].map(ch => {
     const c = ch >= '\uF000' && ch <= '\uF0FF' ? String.fromCharCode(ch.charCodeAt(0) - 0xf000) : ch;
     if (SYMBOL[c]) return SYMBOL[c];
-    if (/[\s\d+\-=()[\]{}.,/<>|]/.test(c)) return c;
+    if (/[\s\d+=()[\]{}.,;:/<>|!%&#?_]/.test(c)) return c;
     flags.add('Có ký hiệu đặc biệt, cần so với đề gốc');
     return c;
   }).join('');
