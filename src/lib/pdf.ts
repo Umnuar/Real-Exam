@@ -202,6 +202,7 @@ function assemble(pages: PageData[], fileName: string, scanned: boolean): Omit<E
 
   const sections = seg.sections.map(s => ({
     ...s,
+    introImage: seg.ranges.intro.has(s.id) && flow.extraInk(flow.crops(seg.ranges.intro.get(s.id)!)) > 60,
     introCrops: seg.ranges.intro.has(s.id) ? flow.crops(seg.ranges.intro.get(s.id)!) : undefined,
     questions: s.questions.map(q => {
       const r = seg.ranges.question.get(q.id)!, c = seg.ranges.context.get(q.id);
@@ -212,7 +213,7 @@ function assemble(pages: PageData[], fileName: string, scanned: boolean): Omit<E
       if (scanned) flags.unshift('Đọc từ bản scan');
       const image = scanned || complex || figure;
       // Nội dung nằm trong ảnh cắt, nên ô chọn phải đủ kể cả khi máy đọc sót chữ cái.
-      const need = q.type === 'mcq' || q.type === 'tf' ? Math.max(scanned ? 4 : 0, ...s.questions.filter(x => x.type === q.type).map(x => x.options.length)) : 0;
+      const need = q.options[0]?.key === 'T' || q.options[0]?.key === 'Y' ? 0 : q.type === 'mcq' || q.type === 'tf' ? Math.max(scanned ? 4 : 0, ...s.questions.filter(x => x.type === q.type && x.options[0]?.key !== 'T').map(x => x.options.length)) : 0;
       const options = [...q.options];
       while (image && options.length < need) options.push({ key: 'ABCDEF'[options.length], html: '' });
       if (q.type === 'tf') options.forEach(o => { o.key = o.key.toLowerCase(); });
@@ -220,6 +221,7 @@ function assemble(pages: PageData[], fileName: string, scanned: boolean): Omit<E
         ...q, flags, crops, options,
         // Có công thức, hình hay bảng thì dùng thẳng ảnh cắt từ đề, không dùng chữ máy đọc.
         display: image ? 'image' as const : 'text' as const,
+        contextImage: !!c && flow.extraInk(flow.crops(c)) > 60,
         contextCrops: c ? flow.crops(c) : undefined,
       };
     }),
@@ -228,7 +230,7 @@ function assemble(pages: PageData[], fileName: string, scanned: boolean): Omit<E
   const tailCrop = seg.tail !== null ? flow.start(seg.tail) : undefined;
   return {
     title: seg.title, header: seg.header, headerCrops: seg.ranges.header.to ? flow.crops(seg.ranges.header) : undefined, footer: seg.footer,
-    minutes: seg.minutes, minutesFromFile: seg.minutes !== null, sections, warnings, leak: seg.leak, tailAt: tailCrop,
+    script: seg.script, minutes: seg.minutes, minutesFromFile: seg.minutes !== null, sections, warnings, leak: seg.leak, tailAt: tailCrop,
     kind: 'pdf', scanned, fileName, ready: false,
   };
 }

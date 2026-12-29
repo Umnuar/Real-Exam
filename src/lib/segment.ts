@@ -4,12 +4,14 @@ import { type Block, type Run, ATOM, blocksHtml, mathText, plain, slice, textOf,
 import type { Leak, Option, QType, Question, Section } from './types.ts';
 import { DEFAULT_TF } from './grade.ts';
 import { BLANK, applyKey, inlineAnswer } from './answerKey.ts';
+import { KEY_HEAD_EN, SCRIPT_HEAD, SOLUTION_EN, isEnglish, isEnglishHeading, isInstruction, isListening, isPartHead, isSingleWriting, kindOf, numberedHead, normalizeEnglish, tfnOptions } from './english.ts';
 
 export type Range = { from: number; to: number };
 export interface Segmented {
   title: string; header: string; footer: string; minutes: number | null;
   sections: Section[]; warnings: string[]; leak: Leak;
   tail: number | null;
+  script?: string;
   ranges: { header: Range; intro: Map<string, Range>; context: Map<string, Range>; question: Map<string, Range> };
 }
 
@@ -53,10 +55,10 @@ function qMatch(t: string, numeric: boolean, expected: number): { n: number; len
 interface Opt { key: string; keyRuns: Run[]; parts: Block[] }
 
 /** Tách phương án theo đúng thứ tự khoá, kể cả khi nhiều phương án nằm chung một dòng. */
-export function splitOptions(body: Block[], keys: string[], wrap: boolean): { stem: Block[]; opts: Opt[]; after: Block[] } | null {
+export function splitOptions(body: Block[], keys: string[], wrap: boolean, sep = '.):'): { stem: Block[]; opts: Opt[]; after: Block[] } | null {
   const stem: Block[] = [], opts: Opt[] = [], after: Block[] = [];
   const find = (t: string, from: number, k: number) => {
-    const m = new RegExp(`(^|[\\s${ATOM}${k ? ".;)" : ""}])(${keys[k]})\\s*[.):](?=[\\s\\S]|$)`).exec(t.slice(from));
+    const m = new RegExp(`(^|[\\s${ATOM}${k ? ".;)" : ""}])(${keys[k]})\\s*[${sep}](?=[\\s\\S]|$)`).exec(t.slice(from));
     return m ? { at: from + m.index + m[1].length, end: from + m.index + m[0].length } : null;
   };
   for (const bl of body) {
@@ -114,16 +116,20 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
   const warnings: string[] = [];
 
   const wordCount = texts.filter(t => Q_WORD.test(t)).length;
+  const en = isEnglish(texts);
+  const keyHead = (t: string) => KEY_HEAD.test(t) || (en && (KEY_HEAD_EN.test(t) || (t.trim().length < 90 && SCRIPT_HEAD.test(t))));
+  const heading = (t: string) => isHeading(t) || (en && isEnglishHeading(t));
 
   /* 1. Điểm kết thúc đề: dòng HẾT hoặc tiêu đề bảng đáp án. */
   let end = blocks.length, tail: number | null = null, footerTo = blocks.length;
   {
     let last = 0, seen = 0;
-    const keyHeads = texts.filter(t => KEY_HEAD.test(t) && t.trim().length < 90).length;
+    const keyHeads = texts.filter(t => keyHead(t) && t.trim().length < 90).length;
     for (let i = 0; i < blocks.length; i++) {
       const t = texts[i];
       if (seen && END.test(t)) { end = i; footerTo = blocks.length; break; }
-      if (seen && t.trim().length < 90 && KEY_HEAD.test(t) && !SOLUTION_VALUE.test(t)) {
+      if (seen && t.trim().length < 90 && en && SCRIPT_HEAD.test(t)) { end = i; tail = i; break; }
+      if (seen && t.trim().length < 90 && keyHead(t) && !SOLUTION_VALUE.test(t)) {
         const next = nextNumber(texts, i + 1, wordCount < 2);
         const upper = t === t.toUpperCase();
         if (next !== last + 1 && (upper || keyHeads === 1)) { end = i; tail = i; break; }
@@ -133,7 +139,7 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
     }
     if (tail === null && end < blocks.length) {
       for (let i = end + 1; i < blocks.length; i++) {
-        if (KEY_HEAD.test(texts[i]) || Q_WORD.test(texts[i]) || isHeading(texts[i])) { tail = i; break; }
+        if (keyHead(texts[i]) || Q_WORD.test(texts[i]) || heading(texts[i])) { tail = i; break; }
       }
       if (tail !== null) footerTo = tail;
     } else footerTo = end;
@@ -148,11 +154,24 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
   let headerTo = end;
   {
     let cur: (typeof sections)[number] | null = null;
-    let expected = 1, hasQ = false;
+    let expected = 1, hasQ = false, lastQ = 0;
+    const kindNow = () => (cur ? kindOf(cur.titleBlocks.map(b => textOf(b.runs)).join(' ')) : null);
     for (let i = 0; i < end; i++) {
       const t = texts[i];
-      if (isHeading(t) && !blocks[i].table) {
-        if (cur && !hasQ) cur.titleBlocks.push(blocks[i]);
+      const head = en ? numberedHead(blocks[i + 1] && !blocks[i + 1].brk && !Q_NUM.test(texts[i + 1]) ? `${t} ${texts[i + 1]}` : t) : null;
+      const named = !!head && (head.num === null || texts.slice(i + 1, i + 4).some(x => { const n = Number(/^\s*(\d{1,3})\s*[.)]/.exec(x)?.[1] ?? 0); return n === 1 || n === lastQ + 1 && n !== head.num! + 1; }));
+      const q0 = named ? null : qMatch(t, en || wordCount < 2, expected) ?? (en ? qMatch(t, true, lastQ + 1) : null);
+      // Đề không đánh số mục: lời chỉ dẫn đổi sang dạng bài khác thì mở phần mới.
+      const kind = en && !q0 && blocks[i].brk && isInstruction(t) ? kindOf(t) : null;
+      const turn = kind !== null && (cur ? hasQ && kind !== (kindNow() ?? 'mcq') : kind !== 'mcq');
+      if (en && !cur && !turn && !heading(t) && !q0 && blocks[i].brk && isInstruction(t)) {
+        headerTo = i;
+        cur = { titleBlocks: [], introFrom: i, from: i, to: end };
+        sections.push(cur);
+        continue;
+      }
+      if ((heading(t) && !(en && q0) || named || turn) && !blocks[i].table) {
+        if (cur && !hasQ && !(en && kindNow() === 'essay')) cur.titleBlocks.push(blocks[i]);
         else {
           if (cur) cur.to = i;
           if (!cur) headerTo = i;
@@ -161,12 +180,13 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
           hasQ = false;
         }
         // PDF: tiêu đề dài bị ngắt sang dòng sau thì vẫn là tiêu đề.
-        while (opt.wrap && i + 1 < end && !blocks[i + 1].brk && !Q_WORD.test(texts[i + 1])) cur!.titleBlocks.push(blocks[++i]);
+        while (opt.wrap && i + 1 < end && !blocks[i + 1].brk && !Q_WORD.test(texts[i + 1]) && !(en && (Q_NUM.test(texts[i + 1]) || heading(texts[i + 1]) || isInstruction(texts[i + 1]) || pointsIn(texts[i]).length))) cur!.titleBlocks.push(blocks[++i]);
         expected = 1;
         continue;
       }
-      const q = qMatch(t, wordCount < 2, expected);
+      const q = q0;
       if (q) {
+        lastQ = q.n;
         if (!cur) {
           headerTo = i;
           cur = { titleBlocks: [], introFrom: i, from: i, to: end };
@@ -187,6 +207,8 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
   const out: Section[] = [];
   let globalLast = 0;
 
+  let partListening = false;
+
   sections.forEach((sec, si) => {
     const sid = `s${si + 1}`;
     const titleText = sec.titleBlocks.map(b => textOf(b.runs)).join(' ');
@@ -200,12 +222,17 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
       if (!q && !wordy && exp === null) q = qMatch(texts[i], true, globalLast + 1);
       if (q) { starts.push({ i, ...q }); exp = q.n + 1; }
     }
+    const kind = en ? kindOf(titleText) ?? kindOf(texts[sec.introFrom + sec.titleBlocks.length] ?? '') : null;
+    if (kind === 'essay' && starts[0]?.n === 1 && globalLast > 1 && isSingleWriting(titleText)) starts.length = 0;
     if (starts.length) globalLast = starts[starts.length - 1].n;
     const firstQ = starts[0]?.i ?? sec.to;
     const introBlocks = blocks.slice(sec.introFrom, firstQ).filter(b => !titleSet.has(b));
     const introText = introBlocks.map(b => textOf(b.runs)).join('\n');
     if (firstQ > sec.introFrom) ranges.intro.set(sid, { from: sec.introFrom, to: firstQ });
-    const secType = typeFrom(titleText) ?? typeFrom(introText.slice(0, 600));
+    const secType: QType | null = en ? (kind === 'tfn' ? 'mcq' : kind === 'open' ? 'short' : kind) : typeFrom(titleText) ?? typeFrom(introText.slice(0, 600));
+    const part = sec.titleBlocks.map(b => textOf(b.runs)).filter(isPartHead);
+    if (part.length) partListening = part.some(isListening);
+    const listening = en && (partListening || isListening(titleText) || introText.split('\n').slice(0, 1).some(t => isInstruction(t) && isListening(t)));
 
     const questions: Question[] = [];
     let pending: { from: number; to: number } | null = null;
@@ -225,7 +252,7 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
       for (let j = 1; j < body.length; j++) {
         const t = textOf(body[j].runs);
         if (/^\s*[A-D]\s*[.)]/.test(t) || /\sD\s*[.)]/.test(t)) { optSeen = j; continue; }
-        const loose = optSeen > 0 && CONTEXT.test(t);
+        const loose = optSeen > 0 && (CONTEXT.test(t) || (en && body[j].brk && isInstruction(t)));
         if ((loose || CONTEXT_STRICT.test(t)) && k + 1 < starts.length) {
           ctx = { from: st.i + j, to: stop };
           body = body.slice(0, j);
@@ -236,7 +263,7 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
 
       // Lời giải in kèm ngay dưới câu.
       let solution: Block[] = [];
-      const sol = body.findIndex((b, j) => j > 0 && SOLUTION.test(textOf(b.runs)));
+      const sol = body.findIndex((b, j) => j > 0 && (SOLUTION.test(textOf(b.runs)) || (en && SOLUTION_EN.test(textOf(b.runs)))));
       if (sol > 0) {
         solution = body.slice(sol);
         body = body.slice(0, sol);
@@ -244,11 +271,17 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
         leak = 'inline';
       }
 
-      const upper = splitOptions(body, ['A', 'B', 'C', 'D', 'E', 'F'], opt.wrap);
+      // Hội thoại "A: … B: …" không phải phương án khi đã có dãy "A. B. C.".
+      const AF = ['A', 'B', 'C', 'D', 'E', 'F'];
+      const upper = (en ? splitOptions(body, AF, opt.wrap, '.)') : null) ?? (kind === 'open' ? null : splitOptions(body, AF, opt.wrap));
       const lower = splitOptions(body, ['a', 'b', 'c', 'd', 'e', 'f'], opt.wrap);
       const bodyText = body.map(b => textOf(b.runs)).join('\n');
       let type: QType;
-      if (secType === 'tf' && lower) type = 'tf';
+      const fixed = !en || upper ? null : kind === 'tfn' ? tfnOptions(titleText + ' ' + introText)
+        // Bài tìm lỗi: các phương án A, B, C, D nằm ngay trong câu.
+        : /\(\s*A\s*\)[\s\S]*\(\s*B\s*\)[\s\S]*\(\s*C\s*\)/.test(bodyText) || /^\s*A\s+B\s+C(?:\s+D)?\s*$/m.test(bodyText) ? ['A', 'B', 'C', 'D'].slice(0, /\(\s*D\s*\)|C\s+D\s*$/m.test(bodyText) ? 4 : 3).map(key => ({ key, html: '' })) : null;
+      if (en) type = kind === 'essay' ? 'essay' : upper || fixed ? 'mcq' : secType ?? 'short';
+      else if (secType === 'tf' && lower) type = 'tf';
       else if (secType === 'essay') type = 'essay';
       else if (upper && secType !== 'short') type = 'mcq';
       else if (lower && (typeFrom(bodyText) === 'tf' || typeFrom(introText) === 'tf')) type = 'tf';
@@ -271,19 +304,25 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
         }
         options = split.opts.map(o => ({ key: o.key, html: inlineHtml(o.parts) }));
         if (options.some(o => !o.html)) flags.add('Có phương án bị trống');
-      } else if (type === 'mcq' || type === 'tf') {
+      } else if (fixed) options = fixed;
+      else if (type === 'mcq' || type === 'tf') {
         flags.add(type === 'mcq' ? 'Không tách được các phương án A, B, C, D' : 'Không tách được các ý a, b, c, d');
         options = (type === 'mcq' ? ['A', 'B', 'C', 'D'] : ['a', 'b', 'c', 'd']).map(key => ({ key, html: '' }));
       }
       for (const b of body) for (const f of b.flags ?? []) flags.add(f);
       const stem = blocksHtml(split ? split.stem : body);
-      if (!plain(stem) && !/<img|<math/.test(stem)) flags.add('Không đọc được nội dung câu');
+      // Câu phát âm, trọng âm, điền vào đoạn văn chỉ có phương án, không có lời dẫn.
+      if (!plain(stem) && !/<img|<math/.test(stem) && !(en && split)) flags.add('Không đọc được nội dung câu');
       if (BLANK.test(bodyText)) flags.add('Câu này còn chỗ chưa điền trong file mẫu');
       if (/[\uE000-\uF8FF\uFFFD]/.test(bodyText)) flags.add('Có ký tự lạ, thường là công thức đọc sai');
 
       if (solution.length) {
         const a = inlineAnswer(solution.map(b => textOf(b.runs)), type);
         if (a) { answer = a; answerSource = 'file'; }
+        else if (en && split) {
+          const v = /^\s*(?:Answer|Key)\s*:\s*([A-F])(?!\p{L})/iu.exec(textOf(solution[0].runs))?.[1];
+          if (v) { answer = v.toUpperCase(); answerSource = 'file'; }
+        }
       }
 
       const labelPts = /^\s*[([]\s*\d/.test(textOf(head.runs)) ? pointsIn(textOf(head.runs)).slice(0, 1) : [];
@@ -295,8 +334,12 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
         after: split?.after.length ? blocksHtml(split.after) : undefined,
         points: total, pointsFromFile: total > 0,
         answer, answerSource, solution: solution.length ? blocksHtml(solution) : undefined,
-        flags: [...flags], reviewed: false,
+        flags: [...flags], reviewed: false, ...(en && { en }), ...(kind === 'open' && type === 'short' && { open: true }),
       };
+      if (en && !q.answer && solution.length && type !== 'essay') {
+        const v = normalizeEnglish(q, textOf(solution[0].runs).replace(/^\s*(?:Answer|Key|Đáp án)\s*[:.]?/i, ''));
+        if (v) { q.answer = v; q.answerSource = 'file'; }
+      }
       if (type === 'essay' && solution.length) { q.answer = mathText(q.solution!); q.answerSource = 'file'; }
       if (pending) {
         q.context = blocksHtml(blocks.slice(pending.from, pending.to));
@@ -306,6 +349,19 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
       ranges.question.set(id, { from: st.i, to: qEnd });
       questions.push(q);
     });
+
+    /* Bài viết không đánh số vẫn là một câu để có chỗ làm và chấm. */
+    if (kind === 'essay' && !starts.length) {
+      const from = Math.min(sec.to, sec.introFrom + sec.titleBlocks.length), pts = pointsIn(titleText).slice(0, 1);
+      const id = `${sid}q1`;
+      questions.push({
+        id, num: ++globalLast, label: 'Bài viết', type: 'essay', stem: blocksHtml(introBlocks), options: [], display: 'text',
+        points: pts[0] ?? 0, pointsFromFile: pts.length > 0, answer: '', flags: [], reviewed: false, en: true,
+      });
+      ranges.question.set(id, { from, to: sec.to });
+      ranges.intro.delete(sid);
+      introBlocks.length = 0;
+    }
 
     /* Kiểm tra chéo trong phần. */
     const counts = questions.filter(q => q.type === 'mcq').map(q => q.options.length);
@@ -320,13 +376,14 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
     /* Điểm: chỉ lấy từ đề. Không có thì để mức tạm và báo rõ. */
     const all = titleText + '\n' + introText;
     const each = /mỗi\s+(?:câu|ý đúng|câu (?:trả lời )?đúng)[^.\d\n]{0,50}(\d+(?:[.,]\d+)?)\s*(?:điểm|đ)(?!\p{L})/iu.exec(all);
+    const eachEn = en ? /(\d+(?:[.,]\d+)?)\s*(?:points?|pts?|marks?)\s*(?:each|per|for each)|each[^.\d\n]{0,40}?(\d+(?:[.,]\d+)?)\s*(?:points?|pts?|marks?)/i.exec(all) : null;
     const totals = pointsIn(all);
     const loose = /(\d+(?:[.,]\d+)?)\s*điểm/iu.exec(titleText);
     const missing = questions.filter(q => !q.pointsFromFile);
     if (missing.length) {
       const total = totals[0] ?? (each ? undefined : loose ? num(loose[1]) : undefined);
       const known = questions.reduce((n, q) => n + q.points, 0);
-      const p = each ? num(each[1]) : total !== undefined && total > known ? (total - known) / missing.length : null;
+      const p = eachEn ? num(eachEn[1] ?? eachEn[2]) : each ? num(each[1]) : total !== undefined && total > known ? (total - known) / missing.length : null;
       for (const q of missing) {
         q.points = p ?? defaultPoints(q.type, headerText);
         q.pointsFromFile = p !== null;
@@ -335,9 +392,32 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
 
     out.push({
       id: sid, title: sec.titleBlocks.reduce((h, b) => h + (h ? (b.brk ? '<br>' : ' ') : '') + toHtml(trimRuns(b.runs)), ''),
-      intro: blocksHtml(introBlocks), type: secType, questions, tfScale: tfScaleFrom(all) ?? [...DEFAULT_TF],
+      intro: blocksHtml(introBlocks), type: secType, questions, tfScale: tfScaleFrom(all) ?? [...DEFAULT_TF], ...(listening && { listening }),
     });
   });
+
+  /* "PART C (3.0 points)" gồm nhiều mục: điểm chia cho mọi câu trong PART chưa có điểm riêng. */
+  if (en) {
+    let from = -1, total = 0;
+    const share = (to: number) => {
+      const group = out.slice(from, to);
+      if (from < 0 || !total || group.length < 2) return;
+      const own = (k: number) => {
+        const t = sections[k].titleBlocks.filter(b => !isPartHead(textOf(b.runs))).map(b => textOf(b.runs)).join(' ');
+        return pointsIn(t).length > 0 || /\d\s*(?:points?|pts?|marks?)\s*(?:each|per)|điểm\s*\/\s*câu|mỗi câu/i.test(t);
+      };
+      const known = group.filter((_, k) => own(from + k)).flatMap(s => s.questions).reduce((n, q) => n + q.points, 0);
+      const rest = group.filter((_, k) => !own(from + k)).flatMap(s => s.questions).filter(q => !pointsIn(plain(q.stem)).length);
+      if (rest.length && total > known) for (const q of rest) { q.points = Math.round((total - known) / rest.length * 1e4) / 1e4; q.pointsFromFile = true; }
+    };
+    sections.forEach((s, k) => {
+      const part = s.titleBlocks.map(b => textOf(b.runs)).find(isPartHead);
+      if (!part) return;
+      share(k);
+      from = k; total = pointsIn(part)[0] ?? 0;
+    });
+    share(out.length);
+  }
 
   // Phần có tiêu đề nhưng chưa ra câu nào vẫn giữ lại để người soát thấy.
   /* Đề mẫu 2025: PHẦN III không ghi dạng, chỉ ghi "Thí sinh trả lời từ câu…". */
@@ -353,7 +433,18 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
   }
 
   if (BLANK.test(headerText)) warnings.push('Đầu đề còn chỗ trong ngoặc vuông [ ] chưa điền.');
-  if (tail !== null) applyKey(blocks.slice(tail), out);
+  let script: string | undefined;
+  if (tail !== null) {
+    let key = blocks.slice(tail);
+    const at = en ? key.findIndex(b => !b.table && textOf(b.runs).trim().length < 90 && SCRIPT_HEAD.test(textOf(b.runs))) : -1;
+    if (at >= 0) {
+      const stop = key.findIndex((b, i) => i > at && (END.test(textOf(b.runs)) || (keyHead(textOf(b.runs)) && !SCRIPT_HEAD.test(textOf(b.runs)))));
+      const to = stop < 0 ? key.length : stop;
+      script = key.slice(at + 1, to).reduce((s, b) => s + (b.brk || !s ? '\n' : ' ') + textOf(b.runs).trim(), '').replace(/\n{2,}/g, '\n').trim() || undefined;
+      key = [...key.slice(0, at), ...key.slice(to)];
+    }
+    applyKey(key, out);
+  }
 
   const minutes = /(?:thời\s*gian|time)[^\d\n]{0,40}(\d{1,3})\s*(?:phút|minutes|mins?|')/iu.exec(texts.slice(0, Math.max(headerTo, 1)).join(' ') || '')
     ?? /thời\s*gian[^\d\n]{0,40}(\d{1,3})\s*phút/iu.exec(texts.slice(0, 40).join(' '));
@@ -365,7 +456,7 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
     header: blocksHtml(blocks.slice(0, headerTo)),
     footer: end < blocks.length && tail !== end ? blocksHtml(blocks.slice(end, footerTo)) : '',
     minutes: minutes ? Number(minutes[1]) : null,
-    sections: out, warnings, leak, tail: end < blocks.length ? (tail ?? null) : null, ranges,
+    sections: out, warnings, leak, tail: end < blocks.length ? (tail ?? null) : null, script, ranges,
   };
 }
 

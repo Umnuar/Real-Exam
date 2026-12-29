@@ -31,6 +31,12 @@ export interface Question {
   /** Lý do máy đọc không chắc. Còn phần tử nào và chưa "reviewed" thì tô vàng. */
   flags: string[];
   reviewed: boolean;
+  /** Câu của đề tiếng Anh: chấm chữ theo quy tắc tiếng Anh. */
+  en?: boolean;
+  /** Viết lại câu…: khác đáp án vẫn có thể đúng nên không tự chấm sai. */
+  open?: boolean;
+  /** Đoạn văn có gạch chân hay hình nên phải xem bằng ảnh. */
+  contextImage?: boolean;
 }
 
 export interface Section {
@@ -38,6 +44,8 @@ export interface Section {
   title: string;
   intro: string;
   introCrops?: Crop[];
+  introImage?: boolean;
+  listening?: boolean;
   type: QType | null;
   questions: Question[];
   /** Tỉ lệ điểm khi đúng 1, 2, 3, 4 ý của câu đúng/sai. */
@@ -48,6 +56,9 @@ export interface Section {
 
 /** 'tail': đáp án ở cuối file, cắt được. 'inline': đáp án/lời giải nằm lẫn trong câu. */
 export type Leak = 'none' | 'tail' | 'inline';
+
+/** audio: file MP3 · script: máy đọc lời bài nghe · out: người coi thi tự phát · skip: bỏ phần nghe */
+export interface Listen { mode: 'audio' | 'script' | 'out' | 'skip'; plays: number | null; names?: string[] }
 
 export interface Exam {
   id: string;
@@ -64,6 +75,9 @@ export interface Exam {
   tailAt?: { page: number; y: number };
   /** Dòng mở đầu phần đáp án, để cắt bản Word gốc. */
   tailText?: string;
+  /** Lời bài nghe in kèm trong file hoặc người soát dán vào. */
+  script?: string;
+  listen?: Listen;
   kind: 'pdf' | 'docx';
   scanned: boolean;
   fileName: string;
@@ -90,6 +104,8 @@ export interface Attempt {
   startedAt: number;
   deadline: number | null;
   submittedAt: number | null;
+  /** Số lượt đã nghe. */
+  plays?: number;
   /** Điểm người chấm chốt cho câu tự luận. */
   manual: Record<string, number>;
   ai: Record<string, AiGrade>;

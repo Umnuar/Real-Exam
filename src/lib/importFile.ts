@@ -24,7 +24,7 @@ export async function importFile(file: File, progress: Progress): Promise<Exam> 
     const s = segment(blocks, { wrap: false, fileName: file.name });
     const full: Exam = {
       id, createdAt, title: s.title, header: s.header, footer: s.footer, minutes: s.minutes, minutesFromFile: s.minutes !== null,
-      sections: s.sections, warnings: s.warnings, leak: s.leak, tailText: s.tail !== null ? textOf(blocks[s.tail].runs) : undefined, kind: 'docx', scanned: false, fileName: file.name, ready: false,
+      script: s.script, sections: s.sections, warnings: s.warnings, leak: s.leak, tailText: s.tail !== null ? textOf(blocks[s.tail].runs) : undefined, kind: 'docx', scanned: false, fileName: file.name, ready: false,
     };
     await saveFiles(id, { file: blob, pages: [] });
     await saveExam(full);

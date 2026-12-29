@@ -1,5 +1,6 @@
 /** Đọc phần đáp án in kèm trong file. Chỉ nhận dạng chắc chắn, còn lại để trống cho người dùng nhập. */
 import { type Block, blocksHtml, mathText, plain, textOf } from './rich.ts';
+import { normalizeEnglish, readTextKey, romanOf } from './english.ts';
 import type { QType, Question, Section } from './types.ts';
 
 /** Chỗ chưa điền trong file mẫu soạn đề (scripts/make-template.py). */
@@ -169,6 +170,7 @@ function roman(s: string): number {
 }
 
 export function normalizeAnswer(q: Question, raw: string): string | null {
+  if (q.en) return normalizeEnglish(q, raw);
   if (q.type === 'mcq') return /^[A-F]$/i.test(raw) && q.options.some(o => o.key === raw.toUpperCase()) ? raw.toUpperCase() : null;
   if (q.type === 'tf') return parseTf(raw);
   if (q.type === 'short') return raw && !/^[A-F]$/.test(raw) ? raw : null;
@@ -177,6 +179,7 @@ export function normalizeAnswer(q: Question, raw: string): string | null {
 
 export function applyKey(blocks: Block[], sections: Section[], source: 'file' | 'user' = 'file'): number {
   let filled = 0;
+  const done = new Set<Question>();
   const entries = readKey(blocks);
   const all = sections.flatMap(s => s.questions);
   const unique = new Set(all.map(q => q.num)).size === all.length;
@@ -185,13 +188,26 @@ export function applyKey(blocks: Block[], sections: Section[], source: 'file' | 
   // Đề có thể bỏ bớt phần mà giữ nguyên tên "PHẦN III", nên ưu tiên khớp theo tên thay vì thứ tự.
   const names = sections.map(s => { const m = /^\s*(?:PHẦN|PART)\s+([IVX]+|\d)(?![\p{L}\d])/iu.exec(plain(s.title)); return m ? roman(m[1].toUpperCase()) - 1 : null; });
   const named = names.every(n => n !== null) && new Set(names).size === names.length;
+  if (all.some(q => q.en)) {
+    const words = readTextKey(alignColumns(blocks));
+    const order = [...new Set(words.map(e => e.group))], romans = sections.map(s => romanOf(s.title));
+    for (const e of words) {
+      const k = e.roman ? romans.indexOf(e.roman) : -1;
+      const pool = unique ? all : k >= 0 && romans.lastIndexOf(e.roman) === k ? sections[k].questions : order.length === withQ.length ? withQ[order.indexOf(e.group)].questions : [];
+      const q = pool.find(x => x.num === e.num);
+      if (!q?.en || (q.answer && source === 'file')) continue;
+      const v = normalizeEnglish(q, e.value);
+      if (v) { if (!done.has(q)) filled++; done.add(q); q.answer = v; q.answerSource = source; }
+    }
+  }
   for (const e of entries) {
     let pool: Question[];
     if (e.sec !== null) pool = sections[named ? names.indexOf(e.sec) : e.sec]?.questions ?? [];
     else if (unique) pool = all;
     else pool = withQ[groups.indexOf(e.group)]?.questions ?? [];
     const q = pool.find(x => x.num === e.num);
-    if (!q || (q.answer && source === 'file')) continue;
+    // Đáp án chữ tiếng Anh đã đọc ở trên; cách đọc bảng số ở đây chỉ lấy được từ đầu tiên.
+    if (!q || done.has(q) || (q.en && q.type === 'short') || (q.answer && source === 'file')) continue;
     const v = normalizeAnswer(q, e.value);
     if (v) { q.answer = v; q.answerSource = source; filled++; }
   }
@@ -200,6 +216,19 @@ export function applyKey(blocks: Block[], sections: Section[], source: 'file' | 
   /* Hướng dẫn chấm của câu tự luận: gom chữ từ "Câu n" tới câu kế tiếp. */
   const essays = all.filter(q => q.type === 'essay' && !q.answer);
   if (!essays.length) return filled;
+  if (essays.some(q => q.en)) {
+    // Hướng dẫn chấm bài viết nằm dưới đúng số mục trong phần đáp án.
+    const heads = blocks.map(b => (b.table ? null : /^\s*(?:(?:PART|SECTION|PHẦN)\s+)?([IVX]{1,5})\s*(?:[.):–-]|$)/i.exec(textOf(b.runs))?.[1] ?? null));
+    for (const s of sections) {
+      const q = s.questions.length === 1 ? s.questions[0] : null, r = romanOf(s.title);
+      const at = q?.en && q.type === 'essay' && !q.answer && r ? heads.indexOf(r) : -1;
+      if (at < 0) continue;
+      const next = heads.findIndex((h, i) => i > at && h);
+      const bs = blocks.slice(at, next < 0 ? undefined : next);
+      q!.solution = blocksHtml(bs); q!.answer = mathText(q!.solution); q!.answerSource = 'file'; filled++;
+    }
+    return filled;
+  }
   const firstEssay = blocks.findIndex(b => /TỰ LUẬN/iu.test(textOf(b.runs)) && !b.table);
   const from = Math.max(0, firstEssay);
   if (firstEssay < 0 && all.some(q => q.type !== 'essay') && !unique) return filled;

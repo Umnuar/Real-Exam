@@ -23,9 +23,9 @@ export function aiSettings(): AiSettings | null {
 export const saveAiSettings = (s: AiSettings | null) => (s ? localStorage.setItem(SLOT, JSON.stringify(s)) : localStorage.removeItem(SLOT));
 
 const FORMAT: Record<string, string> = {
-  mcq: 'answer là đúng một chữ cái của phương án đúng, ví dụ "B".',
+  mcq: 'answer là đúng ký hiệu đứng trước phương án đúng, ví dụ "B".',
   tf: 'answer là một chuỗi, mỗi ý một ký tự theo thứ tự: D nếu ý đó đúng, S nếu ý đó sai. Ví dụ "DSDS".',
-  short: 'answer là riêng đáp số, không kèm đơn vị, dùng dấu phẩy thập phân. Làm tròn đúng như đề yêu cầu.',
+  short: 'answer là riêng đáp số, không kèm đơn vị, dùng dấu phẩy thập phân. Làm tròn đúng như đề yêu cầu. Câu tiếng Anh thì ghi đúng chữ cần điền hoặc cả câu viết lại, nhiều cách đúng ngăn bằng dấu chấm phẩy.',
   essay: 'answer là đáp án kèm thang điểm từng ý, tổng bằng điểm tối đa của câu.',
 };
 type Content = Anthropic.ContentBlockParam[];

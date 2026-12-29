@@ -8,7 +8,10 @@ import { Original } from './Original.tsx';
 import { QuestionView, SectionHead, answerOf, answerText } from './QuestionView.tsx';
 import { packAttempt } from '../lib/share.ts';
 import { GRADER_URL } from '../config.ts';
-import { isAnswered } from '../lib/grade.ts';
+import { byHand, isAnswered } from '../lib/grade.ts';
+import { groupsOf, withContext } from '../lib/passages.ts';
+import { PassageGroup } from './Passage.tsx';
+import { Player } from './Listening.tsx';
 import { WrongCode, aiEnabled, autoGrade, checkCode, classCode, graderReady, setClassCode, suggestGrade } from './ai.ts';
 
 export function Result({ id }: { id: string }) {
@@ -43,6 +46,7 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
   };
   const r = summarize(exam, a);
   const miss = r.rows.filter(x => isMiss(x.mark));
+  const wide = exam.sections.some(s => groupsOf(s).some(g => g.long));
   const used = Math.max(1, Math.round((a.submittedAt! - a.startedAt) / 60000));
 
   return <div className="take">
@@ -51,7 +55,7 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
       <span className="grow title">{exam.title}</span>
       <Switch label="Kiểu xem" value={view} onChange={setView} items={[['goc', 'Đề gốc'], ['lam', 'Bài đã làm']]} />
     </header>
-    <div className="desk">
+    <div className={'desk' + (wide ? ' wide' : '')}>
       <aside className="score">
         <p className="big">{fmt(r.score)}<small>/{fmt(r.max)}</small></p>
         <progress value={r.score} max={r.max || 1} aria-hidden="true" />
@@ -59,7 +63,7 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
         <p className="muted">Làm trong {used} phút</p>
         {r.pending > 0 && <p className="hlt">Chưa gồm {fmt(r.pending)} điểm tự luận chờ chấm.</p>}
         {r.tempCount > 0 && <p className="hlt">Gồm {fmt(r.temp)} điểm tự luận do AI chấm tạm, người chấm có thể sửa.</p>}
-        {GRADER_URL && !a.by && <AutoGrade todo={r.rows.filter(x => x.q.type === 'essay' && x.mark.status === 'pending' && isAnswered(x.q, a)).map(x => x.q)} a={a} update={update} />}
+        {GRADER_URL && !a.by && <AutoGrade todo={r.rows.filter(x => byHand(x.q) && x.mark.status === 'pending' && isAnswered(x.q, a)).map(x => withContext(exam, x.q))} a={a} update={update} />}
         {r.nokey > 0 && <p className="hlt">{fmt(r.nokey)} điểm chưa chấm được vì thiếu đáp án. <a href={`#/soat/${exam.id}`}>Nhập đáp án</a></p>}
         {r.byAi > 0 && <p className="hlt">{fmt(r.byAi)} điểm chấm theo đáp án AI chưa kiểm tra.</p>}
         {failed && <p className="error" role="alert">Chưa lưu được điểm vừa chấm.</p>}
@@ -88,14 +92,15 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
           {r.sections.map(x => {
             const rows = filter === 'miss' ? x.rows.filter(k => isMiss(k.mark)) : x.rows;
             return !!rows.length && <section key={x.section.id}>
-              <SectionHead s={x.section} />
-              {rows.map(({ q, mark }) => <article key={q.id} id={q.id} className="q">
-                <QuestionView q={q} value={answerOf(a, q)} mark={mark} photos={a.photos[q.id]}
+              <SectionHead s={x.section} noIntro={groupsOf(x.section).some(g => g.intro && g.long && g.qs.includes(rows[0].q))} />
+              {x.section.listening && x === r.sections.find(k => k.section.listening) && <><Player exam={exam} />{exam.script && <details><summary>Lời bài nghe</summary><p className="pre">{exam.script}</p></details>}</>}
+              {groupsOf(x.section).map(g => ({ ...g, qs: g.qs.filter(q => rows.some(k => k.q === q)) })).filter(g => g.qs.length).map(g => <PassageGroup key={g.id} g={g} a={a}>{rows.filter(k => g.qs.includes(k.q)).map(({ q, mark }) => <article key={q.id} id={q.id} className="q">
+                <QuestionView q={q} bare value={answerOf(a, q)} mark={mark} photos={a.photos[q.id]}
                   extra={<span className={'verdict ' + mark.status}>{LABEL[mark.status]}{mark.score !== null && `, ${fmt(mark.score)} điểm`}{mark.temp && ' (AI chấm tạm)'}</span>} />
-                {q.type !== 'essay' && mark.status !== 'nokey' && <p className="key">Đáp án: <b>{answerText(q)}</b>{q.answerSource === 'ai' && <span className="aitag">Đáp án AI, cần kiểm tra</span>}</p>}
-                {q.type === 'essay' ? <Grade q={q} a={a} ai={ai} update={update} />
+                {q.type !== 'essay' && q.answer && mark.status !== 'nokey' && <p className="key">Đáp án: <b>{answerText(q)}</b>{q.answerSource === 'ai' && <span className="aitag">Đáp án AI, cần kiểm tra</span>}</p>}
+                {q.type === 'essay' || byHand(q) && (mark.status === 'pending' || a.manual[q.id] !== undefined || a.ai[q.id]) ? <Grade q={withContext(exam, q)} a={a} ai={ai} update={update} />
                   : q.solution && <details><summary>Lời giải</summary><Html html={q.solution} /></details>}
-              </article>)}
+              </article>)}</PassageGroup>)}
             </section>;
           })}
         </div>}
@@ -158,7 +163,7 @@ function Grade({ q, a, ai, update }: { q: Question; a: Attempt; ai: boolean; upd
   const save = (n: number) => { setError(''); setV(fmt(n)); update(x => ({ ...x, manual: { ...x.manual, [q.id]: n } })); };
   const work = a.answers[q.id] ?? '', photos = a.photos[q.id] ?? [];
   return <div className="grade">
-    {q.answer ? <details open><summary>Đáp án và thang điểm</summary>{q.solution ? <Html html={q.solution} /> : <p className="pre">{q.answer}</p>}{q.answerSource === 'ai' && <p><span className="aitag">Đáp án AI, cần kiểm tra</span></p>}</details>
+    {q.answer ? q.type === 'essay' && <details open><summary>Đáp án và thang điểm</summary>{q.solution ? <Html html={q.solution} /> : <p className="pre">{q.answer}</p>}{q.answerSource === 'ai' && <p><span className="aitag">Đáp án AI, cần kiểm tra</span></p>}</details>
       : <p className="muted">Đề không kèm đáp án cho câu này.</p>}
     {sug && <div className="suggest"><p><b>AI {sug.auto && given === undefined ? 'chấm tạm' : 'gợi ý'} {fmt(sug.score)}/{fmt(q.points)} điểm.</b> Người chấm quyết định.</p><p className="pre">{sug.feedback}</p><button type="button" className="btn small" onClick={() => save(sug.score)}>Dùng điểm này</button></div>}
     <form className="row" onSubmit={e => {

@@ -63,6 +63,16 @@ Trang kết quả xuất file `.realexam` gồm đề và bài làm; người ch
 
 Đề và bài làm lưu trong IndexedDB của trình duyệt, chưa đồng bộ giữa các máy.
 
+## Đề tiếng Anh
+
+- Mỗi mục I, II, III (hoặc lời chỉ dẫn sang dạng bài khác) thành một phần. Điểm ghi ở PART được chia cho các câu trong PART.
+- Đoạn văn dài được ghim cạnh câu hỏi. Chỗ trống (1), (2) hiện luôn phương án đã chọn.
+- Đáp án chữ bỏ qua hoa thường, dấu câu và dạng rút gọn (`I'm` = `I am`). Trong bảng đáp án, `a / b` là hai cách đúng, `(that)` là có hoặc không đều đúng.
+- Viết lại câu mà khác đáp án thì chờ người hoặc AI chấm, không tự tính sai.
+- Phần nghe: gắn file MP3, để trình duyệt đọc lời bài nghe (mục TAPESCRIPT trong file hoặc dán vào), tự phát bên ngoài, hoặc bỏ phần nghe. File nghe chỉ lưu trên trình duyệt đã gắn.
+
+Đề mẫu tạo bằng `scripts/make-english.py`.
+
 ## Mã nguồn
 
 | Tệp | Việc |

@@ -177,6 +177,33 @@ details { margin-top: 8px; } summary { cursor: pointer; color: var(--pen); }
 .score table { border-collapse: collapse; font-variant-numeric: tabular-nums; } .score th, .score td { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); font-weight: 400; } .score th { color: var(--soft); }
 dialog { border: 0; border-radius: 16px; box-shadow: 0 20px 60px #1b213040; padding: 26px; max-width: min(440px, calc(100vw - 32px)); color: inherit; } dialog[open] { display: grid; gap: 12px; } dialog::backdrop { background: #1b213080; } dialog h2 { font-size: 21px; }
 
+/* Đoạn văn ghim cạnh câu hỏi */
+.passage { margin: 16px 0 0; border: 1px solid var(--line); border-radius: 12px; background: #fbfcff; }
+.passage > summary { padding: 10px 16px; font-weight: 600; font-size: 14px; }
+.passage .scroll { overflow: auto; padding: 4px 18px 16px; line-height: 1.7; }
+.gap { cursor: pointer; border-radius: 4px; background: var(--pen-soft); padding: 1px 4px; } .gap.on { color: var(--pen); font-weight: 700; }
+@media (min-width: 1100px) {
+  .desk.wide { grid-template-columns: 254px minmax(0, 1240px); }
+  .reading .options:not(.bare) { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .reading:not(.stack) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .reading.stack > .passage { z-index: 2; box-shadow: var(--shadow); } .reading.stack .q { scroll-margin-top: 52vh; }
+  .reading > .passage { position: sticky; top: calc(var(--bar) + 16px); }
+  .reading .scroll { max-height: calc(100vh - var(--bar) - 84px); } .reading.stack .scroll { max-height: 40vh; }
+}
+@media (max-width: 1099px) {
+  .reading > .passage { position: sticky; top: var(--bar); z-index: 2; box-shadow: var(--shadow); }
+  .reading .scroll { max-height: 34vh; }
+  .reading .q { scroll-margin-top: 42vh; }
+}
+
+/* Phần nghe */
+.listen { display: grid; gap: 10px; margin: 16px 0; padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: 14px/1.5 'Be Vietnam Pro', sans-serif; }
+.listen audio { width: 100%; } .listen .row audio { display: none; } .listen figure { margin: 0; }
+.listen progress { appearance: none; flex: 1 1 120px; height: 8px; border: 0; border-radius: 4px; overflow: hidden; background: #e4e9f4; } .listen progress::-webkit-progress-bar { background: #e4e9f4; } .listen progress::-webkit-progress-value { background: var(--pen); } .listen progress::-moz-progress-bar { background: var(--pen); }
+.setup { margin: 0; } .setup h2 { font-size: 17px; } .setup.warn { border-color: #d9bd1d; background: var(--hl-soft); }
+.way { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; cursor: pointer; } .way input { margin-top: 4px; } .way small { display: block; color: var(--soft); }
+.short.open { display: grid; gap: 4px; } .short.open input { width: 100%; }
+
 /* Đề gốc */
 .sheets { display: grid; gap: 18px; }
 .sheet { position: relative; background: #fff; box-shadow: var(--shadow); }
@@ -229,7 +256,7 @@ fieldset { border: 0; padding: 0; margin: 0; display: inline-flex; gap: 6px; ali
   .paper { padding: 22px 16px; } .desk .paper { border-radius: 0; border-inline: 0; }
   .card.warn { margin: 0 -16px; padding-left: 16px; padding-right: 16px; } .pane.right .paper { padding: 18px 16px; }
   .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 36px 18px 40px 40px; } .hero .wrap::before { left: 22px; } .wrap { padding-inline: 18px; } .drop { min-height: 210px; margin-left: -28px; } .duo { grid-template-columns: minmax(0, 1fr); } .body { padding-top: 28px; }
-  html { scroll-padding-top: 116px; }
+  html { scroll-padding-top: 116px; } .reading > .passage { top: 112px; } .answers .progress span { white-space: nowrap; }
 }
 @media (max-width: 480px) { .take .switch { order: 3; flex: 1 1 100%; } .take .switch button { flex: 1; } .tfrow { grid-template-columns: 24px 1fr; } .tfbtns { grid-column: 2; } }
 @media (prefers-reduced-motion: no-preference) { .bubble, .pick, .btn { transition: background-color .12s, border-color .12s; } }

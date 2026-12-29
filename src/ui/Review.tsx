@@ -9,6 +9,8 @@ import { FilesProvider, Html, Missing, RichEdit, Switch, go, needsReview, points
 import { Original } from './Original.tsx';
 import { QuestionView, SectionHead, TYPE_NAME, answerText } from './QuestionView.tsx';
 import { aiEnabled, solve } from './ai.ts';
+import { withContext } from '../lib/passages.ts';
+import { ListenSetup, listenReady } from './Listening.tsx';
 
 export function Review({ id }: { id: string }) {
   const [exam, setExam] = useState<Exam | null | undefined>(null);
@@ -47,10 +49,11 @@ function Editor({ exam, setExam }: { exam: Exam; setExam: (e: Exam) => void }) {
   const unclear = pointsUnclear(exam);
   const noKey = all.filter(q => !hasKey(q));
   const total = all.reduce((n, q) => n + q.points, 0);
-  const left = todo.length + unclear.length;
+  const mute = !listenReady(exam);
+  const left = todo.length + unclear.length + (mute ? 1 : 0);
 
   const next = () => {
-    const first = todo[0]?.id ?? unclear[0]?.id;
+    const first = todo[0]?.id ?? unclear[0]?.id ?? 'phan-nghe';
     document.getElementById(first)?.scrollIntoView({ block: 'center' });
     if (todo[0]) setFocus(f => ({ q: todo[0], n: (f?.n ?? 0) + 1 }));
   };
@@ -63,7 +66,7 @@ function Editor({ exam, setExam }: { exam: Exam; setExam: (e: Exam) => void }) {
       for (let q = queue.shift(); q; q = queue.shift()) {
         const target = q;
         try {
-          const r = await solve(target, pages);
+          const r = await solve(withContext(exam, target), pages);
           const answer = target.type === 'essay' ? r.answer : normalizeAnswer(target, target.type === 'tf' ? r.answer.replace(/D/g, 'Đ') : r.answer);
           if (!answer) throw new Error('Đáp án sai định dạng');
           patch(target.id, {
@@ -131,6 +134,7 @@ function Editor({ exam, setExam }: { exam: Exam; setExam: (e: Exam) => void }) {
           {todo.length > 0 && <label className="check"><input type="checkbox" checked={only} onChange={e => setOnly(e.target.checked)} />Chỉ hiện câu cần soát</label>}
         </div>
 
+        {exam.sections.some(s => s.listening) && <ListenSetup exam={exam} update={update} />}
         {exam.header && !only && <div className="paper"><Html html={exam.header} className="exam-header" /></div>}
         {exam.sections.map((s, si) => {
           const shown = only && todo.length ? s.questions.filter(needsReview) : s.questions;
@@ -154,7 +158,7 @@ function Editor({ exam, setExam }: { exam: Exam; setExam: (e: Exam) => void }) {
           {left > 0 ? <>
             <p>Còn {left} chỗ cần soát trước khi làm bài.</p>
             <button type="button" className="btn hl" onClick={next}>Tới chỗ tiếp theo</button>
-            <button type="button" className="link" onClick={() => { if (confirm(`Bạn đã so ${left} chỗ này với đề gốc và chấp nhận tất cả?`)) update(e => { for (const s of e.sections) { s.pointsOk = true; for (const q of s.questions) q.reviewed = true; } }); }}>Tôi đã so với đề gốc, chấp nhận tất cả</button>
+            <button type="button" className="link" onClick={() => { if (confirm(`Bạn đã so ${left} chỗ này với đề gốc và chấp nhận tất cả?`)) update(e => { if (!listenReady(e)) e.listen = { mode: 'out', plays: null }; for (const s of e.sections) { s.pointsOk = true; for (const q of s.questions) q.reviewed = true; } }); }}>Tôi đã so với đề gốc, chấp nhận tất cả</button>
           </> : <>
             <button type="button" className="btn primary" disabled={!all.length || !!work} onClick={() => finish(true)}>Bắt đầu làm bài</button>
             <button type="button" className="btn" disabled={!all.length} onClick={() => finish(false)}>Lưu, làm sau</button>
@@ -187,6 +191,7 @@ function SectionTools({ s, unclear, update }: { s: Section; unclear: boolean; up
     {unclear && <p>Đề không ghi rõ điểm phần này. Web đang để tạm, hãy sửa lại hoặc giữ nguyên.</p>}
     <label>Điểm mỗi câu<input key={same ? s.questions[0].points : 'x'} className="n" inputMode="decimal" defaultValue={same ? fmt(s.questions[0].points) : ''} placeholder="Khác nhau"
       onBlur={e => { const n = num(e.target.value); if (n !== null && (!same || n !== s.questions[0].points)) update(x => { x.pointsOk = true; x.questions.forEach(q => { q.points = n; }); }); }} /></label>
+    {s.questions.some(q => q.en) && <label className="check"><input type="checkbox" checked={!!s.listening} onChange={e => update(x => { x.listening = e.target.checked || undefined; })} />Phần nghe</label>}
     {tf && <fieldset><legend>Điểm khi đúng 1, 2, 3, 4 ý</legend>
       {s.tfScale.map((r, i) => <input key={`${i}:${r}:${tf.points}`} className="n" inputMode="decimal" aria-label={`Đúng ${i + 1} ý`} defaultValue={fmt(r * tf.points)}
         onBlur={e => { const n = num(e.target.value); if (n !== null && tf.points && fmt(n) !== fmt(r * tf.points)) update(x => { x.tfScale[i] = n / tf.points; }); }} />)}
@@ -244,6 +249,7 @@ function AnswerEdit({ q, patch }: { q: Question; patch: (p: Partial<Question>) =
   if (q.type === 'mcq') return <div className="fld"><span>Đáp án đúng</span><Switch label="Đáp án đúng" value={q.answer} onChange={set} items={q.options.map(o => [o.key, o.key])} /></div>;
   if (q.type === 'tf') return <div className="fld"><span>Đáp án từng ý</span><div className="row">{q.options.map((o, i) => <div key={o.key} className="row">{o.key})
     <Switch label={`Ý ${o.key}`} value={q.answer[i] ?? ''} onChange={v => set(q.options.map((_, k) => (k === i ? v : q.answer[k] ?? '?')).join(''))} items={[['D', 'Đúng'], ['S', 'Sai']]} /></div>)}</div></div>;
-  if (q.type === 'short') return <label>Đáp số đúng<input key={q.answer} defaultValue={q.answer} onBlur={e => { if (e.target.value !== q.answer) set(e.target.value.trim()); }} /><small className="muted">Nhiều cách ghi đều đúng thì ngăn bằng dấu chấm phẩy.</small></label>;
+  if (q.type === 'short') return <label>{q.en ? 'Đáp án đúng' : 'Đáp số đúng'}<input key={q.answer} defaultValue={q.answer} onBlur={e => { if (e.target.value !== q.answer) set(e.target.value.trim()); }} /><small className="muted">Nhiều cách ghi đều đúng thì ngăn bằng dấu chấm phẩy.</small>
+    {q.en && <span className="check"><input type="checkbox" aria-label="Có thể có cách đúng khác" checked={!!q.open} onChange={e => patch({ open: e.target.checked || undefined })} />Khác đáp án thì chờ người hoặc AI chấm</span>}</label>;
   return <label>Đáp án và thang điểm<textarea key={q.answer} rows={5} defaultValue={q.answer} onBlur={e => { if (e.target.value !== q.answer) { set(e.target.value.trim()); patch({ solution: undefined }); } }} /></label>;
 }

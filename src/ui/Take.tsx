@@ -6,6 +6,9 @@ import { FilesProvider, Html, Missing, Switch, go } from './common.tsx';
 import { Original } from './Original.tsx';
 import { QuestionView, SectionHead, answerOf } from './QuestionView.tsx';
 import { shrinkPhoto } from './ai.ts';
+import { groupsOf } from '../lib/passages.ts';
+import { PassageGroup } from './Passage.tsx';
+import { Player } from './Listening.tsx';
 
 export function Take({ id }: { id: string }) {
   const [data, setData] = useState<{ a: Attempt; e: Exam } | null | undefined>(null);
@@ -77,6 +80,9 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
   const ids = useMemo(() => new Set(a.questionIds), [a.questionIds]);
   const sections = exam.sections.map(s => ({ s, qs: s.questions.filter(q => ids.has(q.id)) })).filter(x => x.qs.length);
   const qs = sections.flatMap(x => x.qs);
+  const groups = useMemo(() => new Map(exam.sections.map(s => [s.id, groupsOf(s).map(g => ({ ...g, qs: g.qs.filter(q => ids.has(q.id)) })).filter(g => g.qs.length)])), [exam, ids]);
+  const wide = [...groups.values()].flat().some(g => g.long);
+  const heard = sections.find(x => x.s.listening)?.s.id;
   const blank = qs.filter(q => !isAnswered(q, a));
   const marked = qs.filter(q => a.marked[q.id]);
 
@@ -113,7 +119,7 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
       <span className={'clock' + (remain !== null && remain < 300000 ? ' hurry' : '')} role="timer" aria-label="Thời gian">{remain !== null ? clock(remain) : clock(now - a.startedAt)}</span>
       <button type="button" className="btn primary" onClick={() => dialog.current?.showModal()}>Nộp bài</button>
     </header>
-    <div className="desk">
+    <div className={'desk' + (wide ? ' wide' : '')}>
       <nav className="answers" aria-label="Bảng số câu">
         {sections.map(({ s, qs }, i) => <div key={s.id}>
           {sections.length > 1 && <h3>Phần {exam.sections.indexOf(s) + 1}</h3>}
@@ -128,13 +134,14 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
           {exam.header && !a.retry && <Html html={exam.header} className="exam-header" />}
           {a.retry && <p className="muted">Làm lại {qs.length} câu chưa đúng. Không tính giờ.</p>}
           {sections.map(({ s, qs }) => <section key={s.id}>
-            <SectionHead s={s} />
-            {qs.map(q => <article key={q.id} id={q.id} className="q">
-              <QuestionView q={q} value={answerOf(a, q)} onChange={v => update(x => ({ ...x, answers: { ...x.answers, [q.id]: v } }))}
+            <SectionHead s={s} noIntro={groups.get(s.id)?.some(g => g.intro && g.long && g.qs[0] === qs[0])} />
+            {s.id === heard && <Player exam={exam} plays={a.plays} onPlay={() => update(x => ({ ...x, plays: (x.plays ?? 0) + 1 }))} />}
+            {groups.get(s.id)!.map(g => <PassageGroup key={g.id} g={g} a={a}>{g.qs.map(q => <article key={q.id} id={q.id} className="q">
+              <QuestionView q={q} bare value={answerOf(a, q)} onChange={v => update(x => ({ ...x, answers: { ...x.answers, [q.id]: v } }))}
                 photos={a.photos[q.id]} onPhotos={q.type === 'essay' ? photos(q) : undefined}
                 extra={<button type="button" className={'mark' + (a.marked[q.id] ? ' on' : '')} aria-pressed={!!a.marked[q.id]} onClick={() => update(x => ({ ...x, marked: { ...x.marked, [q.id]: !x.marked[q.id] } }))}>{a.marked[q.id] ? 'Cần xem lại' : 'Đánh dấu'}</button>} />
               {photoError === q.id && <p className="error" role="alert">Không đọc được ảnh này. Hãy dùng ảnh JPG hoặc PNG.</p>}
-            </article>)}
+            </article>)}</PassageGroup>)}
           </section>)}
           {exam.footer && !a.retry && <Html html={exam.footer} />}
         </div>}

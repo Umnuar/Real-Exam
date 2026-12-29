@@ -9,7 +9,9 @@ export { TYPE_NAME };
 export const altOf = (q: Question) => `${q.label} ${mathText(q.stem)} ${q.options.map(o => `${o.key}. ${mathText(o.html)}`).join(' ')}`;
 
 /** Nội dung câu đúng như đề: chữ, hoặc ảnh cắt nguyên từ đề gốc. */
-export function QuestionView({ q, value = '', onChange, mark, photos, onPhotos, extra }: {
+export function QuestionView({ q, value = '', onChange, mark, photos, onPhotos, extra, bare }: {
+  /** Đoạn văn đã hiện bên cạnh nên không lặp lại. */
+  bare?: boolean;
   q: Question; value?: string; onChange?: (v: string) => void; mark?: Mark;
   photos?: string[]; onPhotos?: (files: FileList | null, remove?: number) => void; extra?: React.ReactNode;
 }) {
@@ -17,7 +19,7 @@ export function QuestionView({ q, value = '', onChange, mark, photos, onPhotos, 
   const done = !!mark;
   const showKey = done && mark.status !== 'nokey';
   return <>
-    {(q.context || q.contextCrops?.length) && <div className="context">
+    {!bare && (q.context || q.contextCrops?.length) && <div className="context">
       {image && q.contextCrops?.length ? <CropView crops={q.contextCrops} alt={mathText(q.context ?? '')} /> : <Html html={q.context ?? ''} />}
     </div>}
     <div className="qhead"><b className={image ? 'sr' : ''}>{q.label || `Câu ${q.num}`}</b><span className="pts">{fmt(q.points)} điểm</span>{extra}</div>
@@ -55,14 +57,15 @@ export function QuestionView({ q, value = '', onChange, mark, photos, onPhotos, 
     </div>}
     {q.after && !image && <Html html={q.after} />}
 
-    {q.type === 'short' && <label className="short">Đáp số
-      <input value={value} readOnly={!onChange} inputMode="text" autoComplete="off" onChange={e => onChange?.(e.target.value)}
-        className={showKey ? (mark.status === 'correct' ? 'right' : 'wrong') : ''} />
+    {q.type === 'short' && <label className={'short' + (q.open ? ' open' : '')}>{q.en ? 'Trả lời' : 'Đáp số'}
+      <input value={value} readOnly={!onChange} inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} lang={q.en ? 'en' : undefined} onChange={e => onChange?.(e.target.value)}
+        className={showKey ? (mark.status === 'correct' ? 'right' : mark.status === 'wrong' || mark.status === 'blank' ? 'wrong' : '') : ''} />
     </label>}
 
     {q.type === 'essay' && (onChange || done) && <div className="essay">
-      {onChange ? <textarea value={value} rows={7} aria-label={`Bài làm ${q.label}`} placeholder="Viết bài làm ở đây, hoặc chụp ảnh bài viết tay." onChange={e => onChange(e.target.value)} />
+      {onChange ? <textarea value={value} rows={7} spellCheck={q.en ? false : undefined} autoCorrect={q.en ? 'off' : undefined} lang={q.en ? 'en' : undefined} aria-label={`Bài làm ${q.label}`} placeholder="Viết bài làm ở đây, hoặc chụp ảnh bài viết tay." onChange={e => onChange(e.target.value)} />
         : value ? <div className="work">{value}</div> : !photos?.length && <p className="muted">Không có bài làm.</p>}
+      {value.trim() && <p className="muted">{value.trim().split(/\s+/).length} từ</p>}
       {!!photos?.length && <div className="photos">{photos.map((s, i) => <figure key={i}>
         <a href={s} target="_blank" rel="noreferrer" onClick={e => { e.preventDefault(); openImage(s); }}><img src={s} alt={`Ảnh bài làm ${i + 1}`} /></a>
         {onPhotos && <button type="button" className="link" onClick={() => onPhotos(null, i)}>Xoá ảnh {i + 1}</button>}
@@ -79,10 +82,11 @@ async function openImage(src: string) {
   if (w) w.location.href = url;
 }
 
-export function SectionHead({ s }: { s: Section }) {
+export function SectionHead({ s, noIntro }: { s: Section; noIntro?: boolean }) {
+  if (!s.title && (noIntro || !s.intro)) return null;
   return <header className="sec">
     {s.title && <h2><Html inline html={s.title} /></h2>}
-    {s.intro && (s.introCrops?.length && s.questions.some(q => q.display === 'image') && s.intro.length > 400 ? <CropView crops={s.introCrops} alt={mathText(s.intro)} /> : <Html html={s.intro} />)}
+    {s.intro && !noIntro && (s.introCrops?.length && s.questions.some(q => q.display === 'image') && s.intro.length > 400 ? <CropView crops={s.introCrops} alt={mathText(s.intro)} /> : <Html html={s.intro} />)}
   </header>;
 }
 

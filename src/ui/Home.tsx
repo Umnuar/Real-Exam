@@ -32,8 +32,8 @@ export function Home() {
       setError(e instanceof Error && /[à-ỹ]/i.test(e.message) ? e.message : 'Không đọc được file này. Hãy thử file khác.');
     } finally { setBusy(null); }
   };
-  const sample = async (ext: string) => {
-    const r = await fetch(`${import.meta.env.BASE_URL}samples/de-mau-toan.${ext}`);
+  const sample = async (ext: string, mon = 'toan') => {
+    const r = await fetch(`${import.meta.env.BASE_URL}samples/de-mau-${mon}.${ext}`);
     await take(new File([await r.blob()], `de-mau-toan.${ext}`));
   };
 
@@ -49,7 +49,7 @@ export function Home() {
       {busy ? <div role="status"><p>{busy.msg}…</p><progress value={busy.ratio} max={1} /></div> : <>
         <p className="droptitle">Kéo thả file đề vào đây</p>
         <button type="button" className="btn primary" onClick={() => input.current?.click()}>Chọn file PDF hoặc Word</button>
-        <p className="muted">Chưa có đề? Thử <button type="button" className="link" onClick={() => sample('docx')}>đề mẫu Word</button> hoặc <button type="button" className="link" onClick={() => sample('pdf')}>đề mẫu PDF</button></p>
+        <p className="muted">Chưa có đề? Thử <button type="button" className="link" onClick={() => sample('docx')}>đề mẫu Word</button> hoặc <button type="button" className="link" onClick={() => sample('pdf')}>đề mẫu PDF</button>, <button type="button" className="link" onClick={() => sample('docx', 'tieng-anh')}>đề tiếng Anh</button></p>
       </>}
       {error && <p className="error" role="alert">{error}</p>}
       <input ref={input} type="file" accept=".pdf,.docx,.doc,.realexam" hidden onChange={e => { take(e.target.files?.[0]); e.target.value = ''; }} />

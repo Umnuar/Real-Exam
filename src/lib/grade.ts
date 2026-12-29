@@ -1,3 +1,4 @@
+import { matchesEnglish } from './english.ts';
 import type { Attempt, Exam, Question, Section } from './types.ts';
 
 export type Status = 'correct' | 'partial' | 'wrong' | 'blank' | 'nokey' | 'pending';
@@ -31,6 +32,10 @@ export function hasKey(q: Question): boolean {
   return q.answer.trim() !== '';
 }
 
+/** Câu cần người hoặc AI chấm khi không khớp sẵn đáp án. */
+export const byHand = (q: Question) => q.type === 'essay' || (q.type === 'short' && !!q.open);
+export const shortOk = (q: Question, v: string) => shortMatches(v, q.answer) || (!!q.en && matchesEnglish(v, q.answer, q.stem));
+
 export function isAnswered(q: Question, a: Attempt): boolean {
   const v = a.answers[q.id] ?? '';
   if (q.type === 'essay') return v.trim() !== '' || (a.photos[q.id]?.length ?? 0) > 0;
@@ -43,7 +48,9 @@ const round = (n: number) => Math.round(n * 1e4) / 1e4;
 export function markQuestion(q: Question, s: Section, a: Attempt): Mark {
   const max = q.points;
   const v = a.answers[q.id] ?? '';
-  if (q.type === 'essay') {
+  if (byHand(q)) {
+    // Đúng một trong các đáp án cho sẵn thì khỏi chờ ai chấm.
+    if (q.type === 'short' && a.manual[q.id] === undefined && v.trim() && q.answer && shortOk(q, v)) return { status: 'correct', score: max, max };
     const temp = a.manual[q.id] === undefined && a.ai[q.id]?.auto;
     const m = temp ? Math.min(max, a.ai[q.id].score) : a.manual[q.id];
     if (m !== undefined) return { status: m >= max ? 'correct' : m > 0 ? 'partial' : 'wrong', score: m, max, ...(temp && { temp }) };
@@ -58,7 +65,7 @@ export function markQuestion(q: Question, s: Section, a: Attempt): Mark {
     const ratio = right === 0 ? 0 : n === 4 ? s.tfScale[right - 1] : right / n;
     return { status: right === n ? 'correct' : right ? 'partial' : 'wrong', score: round(max * ratio), max };
   }
-  const ok = q.type === 'mcq' ? v === q.answer : shortMatches(v, q.answer);
+  const ok = q.type === 'mcq' ? v === q.answer : shortOk(q, v);
   return { status: ok ? 'correct' : 'wrong', score: ok ? max : 0, max };
 }
 

@@ -5,7 +5,7 @@ export async function startAttempt(exam: Exam, only?: string[]): Promise<string>
   const now = Date.now();
   const a: Attempt = {
     id: uid(), examId: exam.id, retry: !!only,
-    questionIds: only ?? exam.sections.flatMap(s => s.questions.map(q => q.id)),
+    questionIds: only ?? exam.sections.filter(s => !(s.listening && exam.listen?.mode === 'skip')).flatMap(s => s.questions.map(q => q.id)),
     answers: {}, photos: {}, marked: {}, manual: {}, ai: {},
     startedAt: now, submittedAt: null,
     // Làm lại câu sai thì không tính giờ.
