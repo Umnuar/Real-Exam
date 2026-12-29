@@ -4,7 +4,7 @@ import { normalizeEnglish, readTextKey, romanOf } from './english.ts';
 import type { QType, Question, Section } from './types.ts';
 
 /** Chỗ chưa điền trong file mẫu soạn đề (scripts/make-template.py). */
-export const BLANK = /\[(?:Nội dung (?:câu hỏi|ý [a-d])|Phương án [A-D]|Hướng dẫn chấm|TÊN (?:TRƯỜNG|MÔN)[^\]]*)\]/u;
+export const BLANK = /\[(?:Nội dung (?:câu hỏi|ý [a-d])|Phương án [A-D]|Hướng dẫn chấm|TÊN (?:TRƯỜNG|MÔN)[^\]]*|SCHOOL NAME|CLASS|Question|Sentence|Statement|Option [A-D]|Word|Passage|Topic|Marking guide|Transcript)\]/u;
 
 interface Entry { sec: number | null; group: number; num: number; value: string }
 
@@ -225,6 +225,7 @@ export function applyKey(blocks: Block[], sections: Section[], source: 'file' | 
       if (at < 0) continue;
       const next = heads.findIndex((h, i) => i > at && h);
       const bs = blocks.slice(at, next < 0 ? undefined : next);
+      if (bs.some(b => BLANK.test(textOf(b.runs))) || !textOf(bs.flatMap(b => b.runs)).replace(/^\s*(?:(?:PART|SECTION|PHẦN)\s+)?[IVX]+\s*[.):–-]?/i, '').trim()) continue;
       q!.solution = blocksHtml(bs); q!.answer = mathText(q!.solution); q!.answerSource = 'file'; filled++;
     }
     return filled;

@@ -12,8 +12,8 @@ export const publishCode = () => localStorage.getItem(CODE) ?? '';
 export const setPublishCode = (c: string) => (c ? localStorage.setItem(CODE, c) : localStorage.removeItem(CODE));
 const OFF = 'Không kết nối được kho đề. Hãy kiểm tra mạng rồi thử lại.';
 
-async function call(path: string, method = 'GET', code = ''): Promise<Response> {
-  const r = await fetch(URL_ + path, { method, ...(code && { headers: { 'x-publish-code': encodeURIComponent(code) } }) }).catch(() => { throw new Error(OFF); });
+async function call(path: string, method = 'GET', code = '', body?: unknown): Promise<Response> {
+  const r = await fetch(URL_ + path, { method, ...(code && { headers: { 'x-publish-code': encodeURIComponent(code), ...(body !== undefined && { 'content-type': 'application/json' }) } }), ...(body !== undefined && { body: JSON.stringify(body) }) }).catch(() => { throw new Error(OFF); });
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? OFF);
   return r;
 }
@@ -23,6 +23,8 @@ export async function listOnline(): Promise<Entry[]> {
   if (!Array.isArray(l)) throw new Error(OFF);
   return l;
 }
+export const publishPost = (path: string, code: string, body?: unknown) => call(path, 'POST', code, body);
+export const canVoice = () => call('/').then(r => r.json()).then(j => j.docGiong === true, () => false);
 export const canPublish = () => call('/').then(r => r.json()).then(j => j.dangDe === true, () => false);
 export const examLink = (id: string) => `${location.origin}${location.pathname}#/de/${id}`;
 export const unpublish = (id: string, code: string) => call(`/de/${id}`, 'DELETE', code);

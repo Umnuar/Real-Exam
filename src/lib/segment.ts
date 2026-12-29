@@ -356,7 +356,7 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
       const id = `${sid}q1`;
       questions.push({
         id, num: ++globalLast, label: 'Bài viết', type: 'essay', stem: blocksHtml(introBlocks), options: [], display: 'text',
-        points: pts[0] ?? 0, pointsFromFile: pts.length > 0, answer: '', flags: [], reviewed: false, en: true,
+        points: pts[0] ?? 0, pointsFromFile: pts.length > 0, answer: '', flags: introBlocks.some(b => BLANK.test(textOf(b.runs))) ? ['Câu này còn chỗ chưa điền trong file mẫu'] : [], reviewed: false, en: true,
       });
       ranges.question.set(id, { from, to: sec.to });
       ranges.intro.delete(sid);
@@ -441,6 +441,7 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
       const stop = key.findIndex((b, i) => i > at && (END.test(textOf(b.runs)) || (keyHead(textOf(b.runs)) && !SCRIPT_HEAD.test(textOf(b.runs)))));
       const to = stop < 0 ? key.length : stop;
       script = key.slice(at + 1, to).reduce((s, b) => s + (b.brk || !s ? '\n' : ' ') + textOf(b.runs).trim(), '').replace(/\n{2,}/g, '\n').trim() || undefined;
+      if (script && BLANK.test(script)) script = undefined;
       key = [...key.slice(0, at), ...key.slice(to)];
     }
     applyKey(key, out);
@@ -449,7 +450,7 @@ export function segment(input: Block[], opt: { wrap: boolean; fileName: string }
   const minutes = /(?:thời\s*gian|time)[^\d\n]{0,40}(\d{1,3})\s*(?:phút|minutes|mins?|')/iu.exec(texts.slice(0, Math.max(headerTo, 1)).join(' ') || '')
     ?? /thời\s*gian[^\d\n]{0,40}(\d{1,3})\s*phút/iu.exec(texts.slice(0, 40).join(' '));
   const titleLine = texts.slice(0, headerTo).join('\n').split('\n')
-    .map(t => t.trim()).find(t => /^(?:ĐỀ|KỲ THI|KÌ THI|KIỂM TRA|BÀI KIỂM TRA|BÀI THI)/.test(t) && t.length < 140);
+    .map(t => t.trim()).find(t => /^(?:ENGLISH (?:TEST|EXAM)|ĐỀ|KỲ THI|KÌ THI|KIỂM TRA|BÀI KIỂM TRA|BÀI THI)/.test(t) && t.length < 140);
 
   return {
     title: titleLine ?? opt.fileName.replace(/\.[^.]+$/, ''),

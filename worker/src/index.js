@@ -3,12 +3,13 @@ import { DurableObject } from 'cloudflare:workers';
 import Anthropic from '@anthropic-ai/sdk';
 import { GRADE_SYSTEM, gradeParts, pickJson, sumGrade } from './grade.ts';
 
+import { HttpError } from './error.js';
+import { speak, voices } from './voice.js';
+
 export { Library } from './library.js';
 
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_WRONG = 100; // lượt nhập sai mã mỗi ngày từ một địa chỉ mạng; cả trường có thể chung một địa chỉ
-
-class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 /** Đếm lượt trong ngày. Một bản duy nhất nên không đếm sót khi nhiều người nộp cùng lúc. */
 export class Counter extends DurableObject {
@@ -16,11 +17,11 @@ export class Counter extends DurableObject {
     const s = await this.ctx.storage.get('s');
     return s?.day === day ? s.n[name] ?? 0 : 0;
   }
-  async add(day, name, limit) {
+  async add(day, name, limit, k = 1) {
     let s = await this.ctx.storage.get('s');
     if (s?.day !== day) s = { day, n: {} };
     if ((s.n[name] ?? 0) >= limit) return false;
-    s.n[name] = (s.n[name] ?? 0) + 1;
+    s.n[name] = (s.n[name] ?? 0) + k;
     await this.ctx.storage.put('s', s);
     return true;
   }
@@ -76,6 +77,8 @@ async function grade(req, env, counter, day) {
 /** Mã đăng phải khác mã lớp, vì học sinh biết mã lớp. */
 const canPublish = env => { const c = String(env.PUBLISH_CODE ?? '').trim(); return c.length >= 6 && c !== String(env.CLASS_CODE ?? '').trim(); };
 
+const canSpeak = env => !!String(env.ELEVENLABS_API_KEY ?? '').trim();
+
 /** Chỉ nhận đúng vài thông tin để hiện ở danh sách. */
 function metaOf(req) {
   let m;
@@ -91,12 +94,16 @@ async function library(req, env, path, allowed, counter, day, send, headers) {
   if (req.method === 'GET' && path === '/de') return send(200, await lib.list());
   const pass = r => new Response(r.body, { status: r.status, headers: { ...headers, 'content-type': r.headers.get('content-type') ?? 'application/octet-stream', 'x-content-type-options': 'nosniff' } });
   if (req.method === 'GET' && id) return pass(await lib.fetch(`https://kho/${id}`));
-  const check = req.method === 'POST' && path === '/ma-dang';
-  if (!check && !(id && (req.method === 'PUT' || req.method === 'DELETE'))) return send(404, { error: 'Không có địa chỉ này.' });
+  const post = req.method === 'POST' && ['/ma-dang', '/giong', '/doc'].includes(path);
+  if (!post && !(id && (req.method === 'PUT' || req.method === 'DELETE'))) return send(404, { error: 'Không có địa chỉ này.' });
   if (!allowed) return send(403, { error: 'Trang web này không được phép đăng đề.' });
   if (!canPublish(env)) return send(503, { error: 'Máy chủ chưa có mã đăng đề (PUBLISH_CODE).' });
   await checkCode(req, env, counter, day, MA_DANG);
-  if (check) return send(200, { ok: true });
+  if (path === '/ma-dang') return send(200, { ok: true });
+  if (post) {
+    if (!canSpeak(env)) return send(503, { error: 'Máy chủ chưa có khoá ElevenLabs (ELEVENLABS_API_KEY).' });
+    return path === '/giong' ? send(200, await voices(env)) : pass(await speak(req, env, counter, day));
+  }
   if (req.method === 'DELETE') { await lib.remove(id); return send(200, { ok: true }); }
   if (!req.body) throw new HttpError(400, 'Dữ liệu gửi lên bị thiếu.');
   return pass(await lib.fetch(`https://kho/${id}`, { method: 'PUT', body: req.body, headers: { 'x-meta': encodeURIComponent(metaOf(req)), 'x-size': req.headers.get('x-size') ?? '' } }));
@@ -119,9 +126,9 @@ export default {
       const counter = env.COUNTER?.get(env.COUNTER.idFromName('chung'));
       if (req.method === 'GET' && path === '/') {
         const loi = await (async () => { await counter.read(day, 'cham'); })().then(() => '', e => String(e?.message ?? e).slice(0, 200));
-        return send(200, { ten: 'Real Exam, máy chủ chấm tự luận', sanSang: !missing.length && !loi, dangDe: canPublish(env) && !loi, ...(missing.length && { conThieu: missing }), ...(loi && { boDem: loi }) });
+        return send(200, { ten: 'Real Exam, máy chủ chấm tự luận', sanSang: !missing.length && !loi, dangDe: canPublish(env) && !loi, docGiong: canPublish(env) && canSpeak(env) && !loi, ...(missing.length && { conThieu: missing }), ...(loi && { boDem: loi }) });
       }
-      if (path === '/de' || path === '/ma-dang' || path.startsWith('/de/')) return await library(req, env, path, allowed, counter, day, send, headers);
+      if (['/de', '/ma-dang', '/giong', '/doc'].includes(path) || path.startsWith('/de/')) return await library(req, env, path, allowed, counter, day, send, headers);
       if (req.method !== 'POST' || (path !== '/ma-lop' && path !== '/cham')) return send(404, { error: 'Không có địa chỉ này.' });
       if (!allowed) return send(403, { error: 'Trang web này không được phép dùng máy chủ chấm.' });
       if (missing.length) return send(503, { error: 'Máy chủ chấm chưa cài xong.' });

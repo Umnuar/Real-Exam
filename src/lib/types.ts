@@ -58,7 +58,7 @@ export interface Section {
 export type Leak = 'none' | 'tail' | 'inline';
 
 /** audio: file MP3 · script: máy đọc lời bài nghe · out: người coi thi tự phát · skip: bỏ phần nghe */
-export interface Listen { mode: 'audio' | 'script' | 'out' | 'skip'; plays: number | null; names?: string[] }
+export interface Listen { mode: 'audio' | 'script' | 'out' | 'skip'; plays: number | null; names?: string[]; /** Tên các giọng AI đã đọc, khi file do web tạo. */ voices?: string[] }
 
 export interface Exam {
   id: string;

@@ -19,6 +19,13 @@ export function scriptLines(script: string): Line[] {
   return out.map(l => ({ ...l, text: l.text.trim() }));
 }
 
+export type Gender = 'male' | 'female';
+const MEN = 'man|boy|male|father|dad|son|brother|uncle|grandfather|grandpa|husband|mr|sir|ben|tom|john|david|peter|mike|michael|james|jack|paul|mark|nick|daniel|dan|robert|bob|harry|alex|kevin|tony|phong|nam|minh|hung|hùng|duc|đức|long|tuan|tuấn|quan|quân|dung|dũng|hai|hải|son|sơn|huy|bao|bảo|khoa|viet|việt';
+const WOMEN = 'woman|girl|female|mother|mum|mom|daughter|sister|aunt|grandmother|grandma|wife|mrs|ms|miss|madam|mary|anna|ann|anne|jane|lisa|linda|sarah|emma|kate|lucy|susan|julia|laura|helen|alice|amy|jenny|nancy|sue|rose|mai|lan|hoa|huong|hương|linh|trang|thao|thảo|nga|ha|hà|ngoc|ngọc|phuong|phương|nhung|hanh|hạnh|van|vân|chi';
+const has = (list: string, t: string) => new RegExp(`(?<!\\p{L})(?:${list})(?!\\p{L})`, 'iu').test(t);
+/** Đoán nam nữ theo cách gọi trong lời thoại, chỉ để chọn giọng; người soát sửa lại được. */
+export const genderOf = (who: string | null): Gender | null => (!who ? null : has(WOMEN, who) ? 'female' : has(MEN, who) ? 'male' : null);
+
 export const canSpeak = () => typeof speechSynthesis !== 'undefined';
 export function englishVoices(): Promise<SpeechSynthesisVoice[]> {
   if (!canSpeak()) return Promise.resolve([]);
@@ -32,7 +39,7 @@ export function englishVoices(): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
-export function speak(lines: Line[], voices: SpeechSynthesisVoice[], onLine: (i: number) => void, onEnd: (ok: boolean) => void): () => void {
+export function speak(lines: Line[], voices: SpeechSynthesisVoice[], onLine: (i: number) => void, onEnd: (ok: boolean) => void, rate: () => number = () => 1): () => void {
   const people = [...new Set(lines.map(l => l.who).filter(Boolean))];
   const female = (v: SpeechSynthesisVoice) => /female|woman|zira|samantha|jenny|aria|susan|karen|hazel|libby/i.test(v.name);
   const pool = [voices.find(female), voices.find(v => !female(v))].filter(v => !!v) as SpeechSynthesisVoice[];
@@ -42,11 +49,11 @@ export function speak(lines: Line[], voices: SpeechSynthesisVoice[], onLine: (i:
     if (++i >= lines.length) { live = false; return onEnd(true); }
     onLine(i);
     const l = lines[i], u = new SpeechSynthesisUtterance(l.text), k = l.who ? people.indexOf(l.who) : 0;
-    const man = /\b(?:man|boy|mr|male|father|dad)\b/i.test(l.who ?? '');
-    const v = pool[man ? pool.length - 1 : k % (pool.length || 1)] ?? voices[0];
-    u.voice = v; u.lang = v.lang; u.rate = 0.9;
+    const man = genderOf(l.who) === 'male', woman = genderOf(l.who) === 'female';
+    const v = pool[man ? pool.length - 1 : woman ? 0 : k % (pool.length || 1)] ?? voices[0];
+    u.voice = v; u.lang = v.lang; u.rate = 0.9 * rate();
     // Máy chỉ có một giọng thì đổi cao độ để phân biệt người nói.
-    if (l.who && pool.length < 2) u.pitch = man ? 0.75 : k % 2 ? 0.8 : 1.15;
+    if (l.who && pool.length < 2) u.pitch = man ? 0.75 : woman ? 1.15 : k % 2 ? 0.8 : 1.15;
     u.onend = step;
     u.onerror = () => { if (live) { live = false; onEnd(false); } };
     speechSynthesis.speak(u);

@@ -75,7 +75,9 @@ Trang kết quả xuất file `.realexam` gồm đề và bài làm; người ch
 - Viết lại câu mà khác đáp án thì chờ người hoặc AI chấm, không tự tính sai.
 - Phần nghe: gắn file MP3, để trình duyệt đọc lời bài nghe (mục TAPESCRIPT trong file hoặc dán vào), tự phát bên ngoài, hoặc bỏ phần nghe. File nghe chỉ lưu trên trình duyệt đã gắn.
 
-Đề mẫu tạo bằng `scripts/make-english.py`.
+Có lời bài nghe thì tạo được file MP3 bằng ElevenLabs ngay khi soát đề: giọng ngẫu nhiên, mỗi người nói một giọng. Người nghe đổi được tốc độ 0,5x đến 2x.
+
+Đề mẫu tạo bằng `scripts/make-english.py`, mẫu trống để soạn đề tạo bằng `scripts/make-template-english.py`.
 
 ## Mã nguồn
 

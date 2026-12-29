@@ -18,6 +18,14 @@ Thêm Secret `PUBLISH_CODE` (mã đăng đề, ít nhất 6 ký tự, **khác** 
 - Gói tải về có cả đáp án vì web chấm ngay trên máy người làm. Không dùng cho thi thật.
 - Mỗi đề tối đa 80 MB, cả kho tối đa 4 GB. Nhập sai mã 20 lần trong ngày từ một địa chỉ mạng thì bị chặn tới hôm sau.
 
+## Giọng đọc tiếng Anh (ElevenLabs)
+
+Thêm Secret `ELEVENLABS_API_KEY` như bước 3. Khoá cần quyền **Text to Speech** và **Voices (Read)**. Địa chỉ máy chủ hiện `"docGiong":true` là dùng được.
+
+- Chỉ người có `PUBLISH_CODE` tạo được giọng, lúc soát đề. File MP3 tạo xong nằm trong đề nên học sinh nghe không tốn credit.
+- Tối đa `TTS_LIMIT` ký tự mỗi ngày, mặc định 20000. Đổi mô hình bằng `TTS_MODEL`, mặc định `eleven_v4`.
+- ElevenLabs có thể chặn tài khoản miễn phí khi gọi từ máy chủ; khi đó web báo rõ.
+
 ## Chống lạm dụng
 
 - Phải có mã lớp. Nhập sai 100 lần trong ngày từ một địa chỉ mạng thì bị chặn tới hôm sau.
