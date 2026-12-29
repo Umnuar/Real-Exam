@@ -2,6 +2,8 @@
 
 Tải đề PDF hoặc Word lên, soát lại, rồi làm bài ngay trên web. Web không tự đặt câu hỏi: nội dung, thứ tự, số câu và điểm lấy từ file đề.
 
+**[Dùng thử](https://umnuar.github.io/Real-Exam/)**
+
 ## Chạy
 
 Cần Node 22 trở lên.
@@ -68,3 +70,7 @@ Máy chủ chưa có đăng nhập. Ai mở được web đều gọi được A
 `.github/workflows/pages.yml` tự build và đăng web mỗi khi `main` có thay đổi. Cần bật một lần ở **Settings > Pages > Source: GitHub Actions**. Địa chỉ: https://umnuar.github.io/Real-Exam/
 
 GitHub Pages chỉ phục vụ tệp tĩnh nên không có AI giải đề và gợi ý điểm; các phần còn lại chạy đủ. Đề và bài làm vẫn chỉ nằm trong trình duyệt của người dùng.
+
+## Giấy phép
+
+[MIT](LICENSE).
