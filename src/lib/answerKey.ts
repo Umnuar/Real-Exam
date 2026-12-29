@@ -38,7 +38,45 @@ export function inlineAnswer(lines: string[], type: QType): string | null {
 const INT = /^(?:Câu\s*)?(\d{1,3})\s*[.:)]?$/iu;
 const intOf = (s: string) => { const m = INT.exec(s.trim()); return m ? Number(m[1]) : null; };
 
-export function readKey(blocks: Block[]): Entry[] {
+const ROW_LABEL = /^(?:đáp(?:\s*án)?|đ\/?a|trả lời|chọn|[a-d]\s*[).]?)$/iu;
+
+/** PDF không có ô bảng: hàng còn ô trống sẽ bị dồn lại, nên ghép đáp án với số câu theo vị trí cột. */
+function alignColumns(blocks: Block[]): Block[] {
+  const out: Block[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const cells = blocks[i].cells ?? [];
+    const lead = cells.length && intOf(cells[0].t) === null ? 1 : 0;
+    const heads = cells.slice(lead);
+    const nums = heads.map(c => intOf(c.t));
+    if (heads.length < 2 || !nums.every((n, k) => n !== null && (k === 0 || n === nums[k - 1]! + 1))) { out.push(blocks[i]); continue; }
+    const step = Math.min(...heads.slice(1).map((c, k) => c.x - heads[k].x));
+    const rows: string[][] = [];
+    let j = i + 1;
+    for (; j < blocks.length; j++) {
+      let vals = blocks[j].cells ?? [];
+      const label = vals.length && ROW_LABEL.test(vals[0].t) && vals[0].x < heads[0].x - step / 2 ? vals[0].t : '';
+      if (/^án$/iu.test(vals[0]?.t ?? '') && vals.length === 1 && rows.length) continue; // "Đáp án" bị ngắt thành hai dòng
+      if (label) vals = vals.slice(1);
+      else if (lead || rows.length || !vals.length || vals.every(v => intOf(v.t) !== null)) break;
+      const row = Array<string>(heads.length).fill('');
+      const ok = vals.every(v => {
+        const k = heads.reduce((b, h, n) => (Math.abs(h.x - v.x) < Math.abs(heads[b].x - v.x) ? n : b), 0);
+        if (Math.abs(heads[k].x - v.x) > step / 2 || row[k]) return false;
+        row[k] = v.t;
+        return true;
+      });
+      if (!ok) break;
+      rows.push(lead ? [label, ...row] : row);
+    }
+    if (!rows.length) { out.push(blocks[i]); continue; }
+    out.push({ ...blocks[i], cells: undefined, table: [cells.map(c => c.t), ...rows] });
+    i = j - 1;
+  }
+  return out;
+}
+
+export function readKey(input: Block[]): Entry[] {
+  const blocks = alignColumns(input);
   const out: Entry[] = [];
   let sec: number | null = null, group = 0, last = 0;
   const partial = new Map<number, string[]>();
