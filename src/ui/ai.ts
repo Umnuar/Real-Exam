@@ -1,9 +1,11 @@
 import type { Pages } from './common.tsx';
 import type { Crop, Question } from '../lib/types.ts';
 import { mathText } from '../lib/rich.ts';
+import { aiSettings, directGrade, directSolve } from '../lib/aiDirect.ts';
 
 let status: Promise<boolean> | null = null;
-export const aiEnabled = () => (status ??= fetch('/api/ai/status').then(r => r.json()).then(r => !!r.enabled).catch(() => false));
+/** Khoá nhập trong trình duyệt được ưu tiên, sau đó mới tới máy chủ. */
+export const aiEnabled = async () => !!aiSettings() || (status ??= fetch('/api/ai/status').then(r => r.json()).then(r => !!r.enabled).catch(() => false));
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
@@ -46,11 +48,13 @@ async function questionImages(q: Question, pages: Pages | null): Promise<string[
 const questionText = (q: Question) => [q.context && mathText(q.context), `${q.label} ${mathText(q.stem)}`, ...q.options.map(o => `${o.key}. ${mathText(o.html)}`), q.after && mathText(q.after)].filter(Boolean).join('\n');
 
 export async function solve(q: Question, pages: Pages | null) {
-  return post<{ answer: string; explanation: string; confident: boolean }>('/api/ai/solve', { type: q.type, points: q.points, text: questionText(q), images: await questionImages(q, pages) });
+  const s = aiSettings(), b = { type: q.type, points: q.points, text: questionText(q), images: await questionImages(q, pages) };
+  return s ? directSolve(s, b) : post<{ answer: string; explanation: string; confident: boolean }>('/api/ai/solve', b);
 }
 
 export async function suggestGrade(q: Question, pages: Pages | null, work: string, photos: string[]) {
-  return post<{ score: number; feedback: string }>('/api/ai/grade', { points: q.points, text: questionText(q), images: await questionImages(q, pages), rubric: q.answer, work, photos });
+  const s = aiSettings(), b = { points: q.points, text: questionText(q), images: await questionImages(q, pages), rubric: q.answer, work, photos };
+  return s ? directGrade(s, b) : post<{ score: number; feedback: string }>('/api/ai/grade', b);
 }
 
 export async function shrinkPhoto(f: File): Promise<string> {

@@ -36,6 +36,14 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 
 Máy chủ chưa có đăng nhập. Ai mở được web đều gọi được AI bằng khoá của bạn, nên đừng đặt `HOST=0.0.0.0` trên mạng công cộng khi AI đang bật.
 
+### AI trên GitHub Pages
+
+Không có máy chủ nên người chấm tự nhập khoá ở trang `#/ai` (NightRouter hoặc Anthropic). Khoá chỉ nằm trong `localStorage` của trình duyệt đó; không bao giờ ghi khoá vào mã nguồn. AI chấm từng ý, web cộng điểm, người chấm chốt.
+
+## Gửi bài cho người chấm
+
+Trang kết quả xuất file `.realexam` gồm đề và bài làm; người chấm thả vào trang đầu. File nằm trên máy người làm nên có thể bị sửa, không dùng thay cho thi có giám sát.
+
 ## Mẫu soạn đề
 
 `public/samples/mau-soan-de.docx` là file Word trống, tải được ở trang đầu. Số câu và phương án là đánh số tự động, hướng dẫn nằm trong chú thích bên lề. Chỗ nào chưa điền thì web gắn cờ khi soát đề. Tạo lại bằng `scripts/make-template.py`.

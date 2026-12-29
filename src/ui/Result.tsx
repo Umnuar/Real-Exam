@@ -6,6 +6,7 @@ import { startAttempt } from '../lib/attempt.ts';
 import { FilesProvider, Html, Missing, Switch, go, usePages } from './common.tsx';
 import { Original } from './Original.tsx';
 import { QuestionView, SectionHead, answerOf, answerText } from './QuestionView.tsx';
+import { packAttempt } from '../lib/share.ts';
 import { aiEnabled, suggestGrade } from './ai.ts';
 
 export function Result({ id }: { id: string }) {
@@ -51,6 +52,7 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
     <div className="desk">
       <aside className="score">
         <p className="big">{fmt(r.score)}<small>/{fmt(r.max)}</small></p>
+        {a.by && <p><b>{a.by}</b></p>}
         <p className="muted">Làm trong {used} phút</p>
         {r.pending > 0 && <p className="hlt">Chưa gồm {fmt(r.pending)} điểm tự luận chờ chấm.</p>}
         {r.nokey > 0 && <p className="hlt">{fmt(r.nokey)} điểm chưa chấm được vì thiếu đáp án. <a href={`#/soat/${exam.id}`}>Nhập đáp án</a></p>}
@@ -67,6 +69,13 @@ function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
           </div>)}
           <button type="button" className="btn primary" onClick={async () => go(`#/lam/${await startAttempt(exam, miss.map(x => x.q.id))}`)}>Làm lại câu sai</button>
         </> : r.pending === 0 && r.nokey === 0 && <p>Bạn làm đúng hết.</p>}
+        {!a.by && <button type="button" className="btn small" onClick={async () => {
+          const by = prompt('Tên người làm bài:')?.trim();
+          if (!by) return;
+          const url = URL.createObjectURL(await packAttempt(exam, a, by));
+          Object.assign(document.createElement('a'), { href: url, download: `${by} - ${exam.title}`.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 100) + '.realexam' }).click();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }}>Gửi bài để chấm</button>}
       </aside>
       <main>
         {view === 'goc' ? <Original exam={exam} /> : <div className="paper">
@@ -117,6 +126,7 @@ function Grade({ q, a, ai, update }: { q: Question; a: Attempt; ai: boolean; upd
         catch (e) { setError(e instanceof Error ? e.message : 'Không gọi được AI.'); }
         setBusy(false);
       }}>{busy ? 'AI đang đọc bài…' : sug ? 'Gợi ý lại' : 'AI gợi ý điểm'}</button>}
+      {!ai && (work || photos.length > 0) && <a href="#/ai">Bật AI gợi ý điểm</a>}
     </form>
     {error && <p className="error" role="alert">{error}</p>}
   </div>;

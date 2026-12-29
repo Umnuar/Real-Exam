@@ -79,6 +79,8 @@ export interface Attempt {
   examId: string;
   questionIds: string[];
   retry: boolean;
+  /** Tên người làm, chỉ có ở bài mở từ file gửi chấm. */
+  by?: string;
   answers: Record<string, string>;
   photos: Record<string, string[]>;
   marked: Record<string, boolean>;

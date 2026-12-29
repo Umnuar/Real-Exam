@@ -4,6 +4,7 @@ import { listAttempts, listExams, removeExam } from '../lib/store.ts';
 import { startAttempt } from '../lib/attempt.ts';
 import { fmt, summarize } from '../lib/grade.ts';
 import type { Attempt, Exam } from '../lib/types.ts';
+import { openAttempt } from '../lib/share.ts';
 import { go } from './common.tsx';
 
 const date = (t: number) => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -23,6 +24,7 @@ export function Home() {
     setError('');
     setBusy({ msg: 'Đang mở file', ratio: 0 });
     try {
+      if (/\.realexam$/i.test(f.name)) return go(`#/ket-qua/${await openAttempt(f)}`);
       const e = await importFile(f, (msg, ratio) => setBusy({ msg, ratio }));
       go(`#/soat/${e.id}`);
     } catch (e) {
@@ -46,7 +48,7 @@ export function Home() {
         <button type="button" className="btn primary" onClick={() => input.current?.click()}>Chọn file PDF hoặc Word</button>
         <p className="muted">Chưa có đề? Thử <button type="button" className="link" onClick={() => sample('docx')}>đề mẫu Word</button> hoặc <button type="button" className="link" onClick={() => sample('pdf')}>đề mẫu PDF</button></p>
       </>}
-      <input ref={input} type="file" accept=".pdf,.docx,.doc" hidden onChange={e => { take(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={input} type="file" accept=".pdf,.docx,.doc,.realexam" hidden onChange={e => { take(e.target.files?.[0]); e.target.value = ''; }} />
     </div>
     {error && <p className="error" role="alert">{error}</p>}
 
@@ -81,11 +83,14 @@ export function Home() {
           </div>
           {mine.some(a => a.submittedAt) && <ul className="tries">{mine.filter(a => a.submittedAt).map(a => {
             const r = summarize(e, a);
-            return <li key={a.id}><a href={`#/ket-qua/${a.id}`}>{date(a.submittedAt!)}</a> <b>{fmt(r.score)}/{fmt(r.max)}</b> <span className="muted">{[a.retry && 'làm lại câu sai', r.pending > 0 && 'còn tự luận chờ chấm'].filter(Boolean).join(', ')}</span></li>;
+            return <li key={a.id}><a href={`#/ket-qua/${a.id}`}>{date(a.submittedAt!)}</a> <b>{fmt(r.score)}/{fmt(r.max)}</b> <span className="muted">{[a.by, a.retry && 'làm lại câu sai', r.pending > 0 && 'còn tự luận chờ chấm'].filter(Boolean).join(', ')}</span></li>;
           })}</ul>}
         </li>;
       })}</ul>
     </section>}
+    <section><h2>Chấm bài cho người khác</h2>
+      <p>Người làm bấm “Gửi bài để chấm” ở trang kết quả rồi gửi bạn file .realexam. Thả file đó vào ô phía trên để chấm. <a href="#/ai">Cài đặt AI gợi ý điểm</a></p>
+    </section>
     <p className="muted foot">Đề và bài làm chỉ lưu trên trình duyệt này.</p>
   </main>;
 }
