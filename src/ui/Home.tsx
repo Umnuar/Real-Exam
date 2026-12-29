@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState } from 'react';
+import { importFile } from '../lib/importFile.ts';
+import { listAttempts, listExams, removeExam } from '../lib/store.ts';
+import { startAttempt } from '../lib/attempt.ts';
+import { fmt, summarize } from '../lib/grade.ts';
+import type { Attempt, Exam } from '../lib/types.ts';
+import { go } from './common.tsx';
+
+const date = (t: number) => new Date(t).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+export function Home() {
+  const [exams, setExams] = useState<Exam[] | null>(null);
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [busy, setBusy] = useState<{ msg: string; ratio: number } | null>(null);
+  const [error, setError] = useState('');
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const refresh = () => Promise.all([listExams().then(setExams), listAttempts().then(setAttempts)]).catch(() => setError('Trình duyệt không cho lưu dữ liệu. Hãy tắt chế độ ẩn danh rồi thử lại.'));
+  useEffect(() => { document.title = 'Real Exam'; refresh(); }, []);
+
+  const take = async (f?: File | null) => {
+    if (!f || busy) return;
+    setError('');
+    setBusy({ msg: 'Đang mở file', ratio: 0 });
+    try {
+      const e = await importFile(f, (msg, ratio) => setBusy({ msg, ratio }));
+      go(`#/soat/${e.id}`);
+    } catch (e) {
+      console.error(e);
+      setError(e instanceof Error && /[à-ỹ]/i.test(e.message) ? e.message : 'Không đọc được file này. Hãy thử file khác.');
+    } finally { setBusy(null); }
+  };
+  const sample = async (ext: string) => {
+    const r = await fetch(`${import.meta.env.BASE_URL}samples/de-mau-toan.${ext}`);
+    await take(new File([await r.blob()], `de-mau-toan.${ext}`));
+  };
+
+  return <main className="page home">
+    <h1>Real Exam</h1>
+    <p className="lead">Tải đề PDF hoặc Word lên để làm ngay trên web. Câu hỏi, thứ tự, số câu và điểm giữ đúng như đề.</p>
+
+    <div className={'drop' + (over ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+      onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]); }}>
+      {busy ? <div role="status"><p>{busy.msg}…</p><progress value={busy.ratio} max={1} /></div> : <>
+        <p>Kéo thả file đề vào đây</p>
+        <button type="button" className="btn primary" onClick={() => input.current?.click()}>Chọn file PDF hoặc Word</button>
+        <p className="muted">Chưa có đề? Thử <button type="button" className="link" onClick={() => sample('docx')}>đề mẫu Word</button> hoặc <button type="button" className="link" onClick={() => sample('pdf')}>đề mẫu PDF</button></p>
+      </>}
+      <input ref={input} type="file" accept=".pdf,.docx,.doc" hidden onChange={e => { take(e.target.files?.[0]); e.target.value = ''; }} />
+    </div>
+    {error && <p className="error" role="alert">{error}</p>}
+
+    {!!exams?.length && <section><h2>Đề đã tải</h2>
+      <ul className="exams">{exams.map(e => {
+        const mine = attempts.filter(a => a.examId === e.id);
+        const open = mine.find(a => !a.submittedAt);
+        const n = e.sections.reduce((k, s) => k + s.questions.length, 0);
+        return <li key={e.id}>
+          <div className="exam">
+            <div><b>{e.title}</b><span className="muted">{n} câu{e.minutes ? `, ${e.minutes} phút` : ''} · {e.fileName}</span></div>
+            <div className="row">
+              {open ? <a className="btn primary small" href={`#/lam/${open.id}`}>Làm tiếp</a>
+                : e.ready && <button type="button" className="btn primary small" onClick={async () => go(`#/lam/${await startAttempt(e)}`)}>Làm bài</button>}
+              <a className={'btn small' + (e.ready ? '' : ' primary')} href={`#/soat/${e.id}`}>{e.ready ? 'Sửa đề' : 'Soát đề'}</a>
+              <button type="button" className="link" onClick={async () => { if (confirm(`Xoá “${e.title}” và mọi bài đã làm của đề này?`)) { await removeExam(e.id); refresh(); } }}>Xoá</button>
+            </div>
+          </div>
+          {mine.some(a => a.submittedAt) && <ul className="tries">{mine.filter(a => a.submittedAt).map(a => {
+            const r = summarize(e, a);
+            return <li key={a.id}><a href={`#/ket-qua/${a.id}`}>{date(a.submittedAt!)}</a> <b>{fmt(r.score)}/{fmt(r.max)}</b> <span className="muted">{[a.retry && 'làm lại câu sai', r.pending > 0 && 'còn tự luận chờ chấm'].filter(Boolean).join(', ')}</span></li>;
+          })}</ul>}
+        </li>;
+      })}</ul>
+    </section>}
+    <p className="muted foot">Đề và bài làm chỉ lưu trên trình duyệt này.</p>
+  </main>;
+}

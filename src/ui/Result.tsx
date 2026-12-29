@@ -1,0 +1,123 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Attempt, Exam, Question } from '../lib/types.ts';
+import { getAttempt, getExam, saveAttempt } from '../lib/store.ts';
+import { type Mark, fmt, summarize } from '../lib/grade.ts';
+import { startAttempt } from '../lib/attempt.ts';
+import { FilesProvider, Html, Missing, Switch, go, usePages } from './common.tsx';
+import { Original } from './Original.tsx';
+import { QuestionView, SectionHead, answerOf, answerText } from './QuestionView.tsx';
+import { aiEnabled, suggestGrade } from './ai.ts';
+
+export function Result({ id }: { id: string }) {
+  const [data, setData] = useState<{ a: Attempt; e: Exam } | null | undefined>(null);
+  useEffect(() => {
+    (async () => {
+      const a = await getAttempt(id), e = a && await getExam(a.examId);
+      if (a && !a.submittedAt) return go(`#/lam/${id}`);
+      setData(a && e ? { a, e } : undefined);
+    })();
+  }, [id]);
+  if (data === null) return null;
+  if (!data) return <Missing what="kết quả này" />;
+  return <FilesProvider exam={data.e}><Sheet exam={data.e} initial={data.a} /></FilesProvider>;
+}
+
+const LABEL: Record<Mark['status'], string> = { correct: 'Đúng', partial: 'Đúng một phần', wrong: 'Sai', blank: 'Bỏ trống', nokey: 'Chưa có đáp án', pending: 'Chờ chấm' };
+const isMiss = (m: Mark) => m.status === 'wrong' || m.status === 'partial' || m.status === 'blank';
+
+function Sheet({ exam, initial }: { exam: Exam; initial: Attempt }) {
+  const [a, setA] = useState(initial);
+  const [view, setView] = useState<'goc' | 'lam'>('lam');
+  const [filter, setFilter] = useState<'all' | 'miss'>('all');
+  const [ai, setAi] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const latest = useRef(initial);
+  useEffect(() => { document.title = `Kết quả: ${exam.title}`; aiEnabled().then(setAi); }, []);
+  const update = (f: (a: Attempt) => Attempt) => {
+    latest.current = f(latest.current);
+    setA(latest.current);
+    saveAttempt(latest.current).then(() => setFailed(false), () => setFailed(true));
+  };
+  const r = summarize(exam, a);
+  const miss = r.rows.filter(x => isMiss(x.mark));
+  const used = Math.max(1, Math.round((a.submittedAt! - a.startedAt) / 60000));
+
+  return <div className="take">
+    <header className="bar">
+      <a href="#/" className="home-link">Real Exam</a>
+      <span className="grow title">{exam.title}</span>
+      <Switch label="Kiểu xem" value={view} onChange={setView} items={[['goc', 'Đề gốc'], ['lam', 'Bài đã làm']]} />
+    </header>
+    <div className="desk">
+      <aside className="score">
+        <p className="big">{fmt(r.score)}<small>/{fmt(r.max)}</small></p>
+        <p className="muted">Làm trong {used} phút</p>
+        {r.pending > 0 && <p className="hlt">Chưa gồm {fmt(r.pending)} điểm tự luận chờ chấm.</p>}
+        {r.nokey > 0 && <p className="hlt">{fmt(r.nokey)} điểm chưa chấm được vì thiếu đáp án. <a href={`#/soat/${exam.id}`}>Nhập đáp án</a></p>}
+        {r.byAi > 0 && <p className="hlt">{fmt(r.byAi)} điểm chấm theo đáp án AI chưa kiểm tra.</p>}
+        {failed && <p className="error" role="alert">Chưa lưu được điểm vừa chấm.</p>}
+        <table><thead><tr><th>Phần</th><th>Đúng</th><th>Điểm</th></tr></thead><tbody>
+          {r.sections.map(x => <tr key={x.section.id}><td>{exam.sections.indexOf(x.section) + 1}</td><td>{x.rows.filter(k => k.mark.status === 'correct').length}/{x.rows.length}</td><td>{fmt(x.score)}/{fmt(x.max)}</td></tr>)}
+        </tbody></table>
+        {miss.length > 0 ? <>
+          <h3>{miss.length} câu chưa đúng</h3>
+          {r.sections.filter(x => x.rows.some(k => isMiss(k.mark))).map(x => <div key={x.section.id}>
+            {r.sections.length > 1 && <h4>Phần {exam.sections.indexOf(x.section) + 1}</h4>}
+            <div className="nums">{x.rows.filter(k => isMiss(k.mark)).map(k => <button key={k.q.id} type="button" className="miss" aria-label={`Câu ${k.q.num}, ${LABEL[k.mark.status]}`} onClick={() => { setView('lam'); setTimeout(() => document.getElementById(k.q.id)?.scrollIntoView({ block: 'start' })); }}>{k.q.num}</button>)}</div>
+          </div>)}
+          <button type="button" className="btn primary" onClick={async () => go(`#/lam/${await startAttempt(exam, miss.map(x => x.q.id))}`)}>Làm lại câu sai</button>
+        </> : r.pending === 0 && r.nokey === 0 && <p>Bạn làm đúng hết.</p>}
+      </aside>
+      <main>
+        {view === 'goc' ? <Original exam={exam} /> : <div className="paper">
+          {miss.length > 0 && <Switch label="Lọc câu" value={filter} onChange={setFilter} items={[['all', 'Tất cả'], ['miss', 'Câu chưa đúng']]} />}
+          {r.sections.map(x => {
+            const rows = filter === 'miss' ? x.rows.filter(k => isMiss(k.mark)) : x.rows;
+            return !!rows.length && <section key={x.section.id}>
+              <SectionHead s={x.section} />
+              {rows.map(({ q, mark }) => <article key={q.id} id={q.id} className="q">
+                <QuestionView q={q} value={answerOf(a, q)} mark={mark} photos={a.photos[q.id]}
+                  extra={<span className={'verdict ' + mark.status}>{LABEL[mark.status]}{mark.score !== null && `, ${fmt(mark.score)} điểm`}</span>} />
+                {q.type !== 'essay' && mark.status !== 'nokey' && <p className="key">Đáp án: <b>{answerText(q)}</b>{q.answerSource === 'ai' && <span className="aitag">Đáp án AI, cần kiểm tra</span>}</p>}
+                {q.type === 'essay' ? <Grade q={q} a={a} ai={ai} update={update} />
+                  : q.solution && <details><summary>Lời giải</summary><Html html={q.solution} /></details>}
+              </article>)}
+            </section>;
+          })}
+        </div>}
+      </main>
+    </div>
+  </div>;
+}
+
+function Grade({ q, a, ai, update }: { q: Question; a: Attempt; ai: boolean; update: (f: (a: Attempt) => Attempt) => void }) {
+  const pages = usePages();
+  const given = a.manual[q.id];
+  const sug = a.ai[q.id];
+  const [v, setV] = useState(given === undefined ? '' : fmt(given));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = (n: number) => { setError(''); setV(fmt(n)); update(x => ({ ...x, manual: { ...x.manual, [q.id]: n } })); };
+  const work = a.answers[q.id] ?? '', photos = a.photos[q.id] ?? [];
+  return <div className="grade">
+    {q.answer ? <details open><summary>Đáp án và thang điểm</summary>{q.solution ? <Html html={q.solution} /> : <p className="pre">{q.answer}</p>}{q.answerSource === 'ai' && <p><span className="aitag">Đáp án AI, cần kiểm tra</span></p>}</details>
+      : <p className="muted">Đề không kèm đáp án cho câu này.</p>}
+    {sug && <div className="suggest"><p><b>AI gợi ý {fmt(sug.score)}/{fmt(q.points)} điểm.</b> Người chấm quyết định.</p><p className="pre">{sug.feedback}</p><button type="button" className="btn small" onClick={() => save(sug.score)}>Dùng điểm này</button></div>}
+    <form className="row" onSubmit={e => {
+      e.preventDefault();
+      const n = Number(v.replace(',', '.'));
+      if (!v.trim() || !Number.isFinite(n) || n < 0 || n > q.points) return setError(`Nhập điểm từ 0 đến ${fmt(q.points)}.`);
+      save(n);
+    }}>
+      <label>Điểm người chấm<input className="n" inputMode="decimal" value={v} onChange={e => setV(e.target.value)} /></label><span>/{fmt(q.points)}</span>
+      <button className="btn small">{given === undefined ? 'Chốt điểm' : 'Sửa điểm'}</button>
+      {ai && (work || photos.length > 0) && <button type="button" className="btn small" disabled={busy} onClick={async () => {
+        setBusy(true); setError('');
+        try { const s = await suggestGrade(q, pages, work, photos); update(x => ({ ...x, ai: { ...x.ai, [q.id]: s } })); }
+        catch (e) { setError(e instanceof Error ? e.message : 'Không gọi được AI.'); }
+        setBusy(false);
+      }}>{busy ? 'AI đang đọc bài…' : sug ? 'Gợi ý lại' : 'AI gợi ý điểm'}</button>}
+    </form>
+    {error && <p className="error" role="alert">{error}</p>}
+  </div>;
+}

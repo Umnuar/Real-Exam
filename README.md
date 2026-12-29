@@ -1,1 +1,60 @@
-# Real-Exam
+# Real Exam
+
+Tải đề PDF hoặc Word lên, soát lại, rồi làm bài ngay trên web. Web không tự đặt câu hỏi: nội dung, thứ tự, số câu và điểm lấy từ file đề.
+
+## Chạy
+
+Cần Node 22 trở lên.
+
+```bash
+npm install
+npm run dev
+```
+
+Bản chính thức:
+
+```bash
+npm run build
+npm start
+```
+
+Máy chủ mặc định chỉ nghe ở `127.0.0.1:4173`. Đổi bằng biến `HOST` và `PORT`.
+
+## Bật AI (không bắt buộc)
+
+AI giải các câu thiếu đáp án và gợi ý điểm tự luận. Không bật thì mọi phần khác vẫn chạy.
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+| Biến | Ý nghĩa |
+|---|---|
+| `ANTHROPIC_API_KEY` | Có khoá này thì AI tự bật |
+| `REAL_EXAM_AI=1` | Bật AI khi dùng `ant auth login` thay cho khoá |
+| `REAL_EXAM_MODEL` | Đổi mô hình |
+
+Máy chủ chưa có đăng nhập. Ai mở được web đều gọi được AI bằng khoá của bạn, nên đừng đặt `HOST=0.0.0.0` trên mạng công cộng khi AI đang bật.
+
+## Cách đọc đề
+
+- **Word**: đọc thẳng chữ, hình, bảng, công thức Word, số câu tự động. Công thức MathType được vẽ lại và luôn bị gắn cờ để soát.
+- **PDF**: đọc chữ để tìm từng câu. Câu có công thức, hình hoặc bảng thì hiển thị ảnh cắt nguyên từ đề gốc.
+- **PDF scan hoặc phông VNI, TCVN3**: nhận dạng chữ ngay trong trình duyệt để tìm vị trí câu. Câu hiển thị bằng ảnh cắt và mọi câu đều cần soát.
+- **Đáp án**: đọc bảng đáp án cuối file, “Chọn B” trong lời giải, hoặc chữ cái được tô màu, gạch chân. Phần đáp án bị ẩn khỏi “Đề gốc” khi đang làm bài.
+
+Đề và bài làm lưu trong IndexedDB của trình duyệt, chưa đồng bộ giữa các máy.
+
+## Mã nguồn
+
+| Tệp | Việc |
+|---|---|
+| `src/lib/segment.ts` | Tách phần, câu, phương án, điểm |
+| `src/lib/answerKey.ts` | Đọc đáp án trong file |
+| `src/lib/docx.ts`, `omml.ts`, `metafile.ts` | Đọc Word, công thức, WMF/EMF |
+| `src/lib/pdf.ts`, `pdfLines.ts` | Đọc PDF, OCR, cắt vùng câu |
+| `src/lib/grade.ts` | Chấm điểm |
+| `src/ui/` | Trang đầu, soát đề, làm bài, kết quả |
+| `server/` | Phục vụ web và gọi AI |
+
+`npm test` chạy kiểm thử. `scripts/make-samples.py` tạo lại đề mẫu.
